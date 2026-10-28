@@ -58,6 +58,7 @@ type Game = {
   pubDate: string;
   opponent: string | null;
   score: string | null;
+  cancelled?: boolean;
 };
 
 // Preload the team logos
@@ -87,6 +88,7 @@ const Schedule = () => {
   const [season, setSelected] = useState(getCurrentSeason());
   const [completedGames, setCompletedGames] = useState<Game[]>([]);
   const [upcomingGames, setUpcomingGames] = useState<Game[]>([]);
+  const [cancelledGames, setCancelledGames] = useState<Game[]>([]);
   const [awayRanking, setAwayRanking] = useState<number | null>(null);
   const [homeRanking, setHomeRanking] = useState<number | null>(null);
 
@@ -97,8 +99,9 @@ const Schedule = () => {
 
   useEffect(() => {
     if (!loading && schedule.length > 0) {
-      const completed = schedule.filter((game: Game) => game.score);
-      const upcoming = schedule.filter((game: Game) => !game.score);
+      const completed = schedule.filter((game: Game) => game.score && !game.cancelled);
+      const upcoming = schedule.filter((game: Game) => !game.score && !game.cancelled);
+      const cancelled = schedule.filter((game: Game) => game.cancelled);
 
       // Calculate the record
       const record = completed.reduce(
@@ -126,6 +129,7 @@ const Schedule = () => {
 
       setCompletedGames(completed);
       setUpcomingGames(upcoming);
+      setCancelledGames(cancelled);
       setRecord(record);
       setDivisionRecord(divisionRecord);
     }
@@ -316,6 +320,53 @@ const Schedule = () => {
           </Pressable>
         );
       })}
+
+      {/* CANCELLED */}
+      {cancelledGames.length > 0 && (
+        <>
+          <Text style={styles.sectionTitle}>CANCELLED</Text>
+          {cancelledGames.map((game, index) => {
+            const { awayTeam, homeTeam } = extractTeams(game.title);
+            const isHome = isHomeTeam(game.title);
+
+            const awayDisplayName = awayTeam.startsWith('TBD_') ? 'TBD' : awayTeam;
+            const homeDisplayName = homeTeam.startsWith('TBD_') ? 'TBD' : homeTeam;
+
+            return (
+              <View
+                key={index}
+                style={[styles.gameItem, { opacity: 0.5 }]}
+              >
+                <View style={styles.row}>
+                  <View style={styles.teamColumn}>
+                    <View style={styles.team}>
+                      <Image source={getTeamLogo(teamLogos, awayTeam)} style={styles.logo} />
+                      <Text style={styles.teamName}>{awayDisplayName}</Text>
+                    </View>
+                    <View style={styles.team}>
+                      <Image source={getTeamLogo(teamLogos, homeTeam)} style={styles.logo} />
+                      <Text style={styles.teamName}>{homeDisplayName}</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.divider} />
+
+                  <View style={styles.detailsRow}>
+                    <Text style={[styles.result, { color: '#999' }]}>Cancelled</Text>
+                    <Text style={styles.date}>
+                      {new Date(game.pubDate).toLocaleDateString('en-US', {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            );
+          })}
+        </>
+      )}
     </AnimatedHeaderLayout>
   );
 };

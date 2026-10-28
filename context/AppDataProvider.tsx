@@ -325,6 +325,7 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
         pubDate: item.pubDate,
         opponent: item["ps:opponent"] || null,
         score: item["ps:score"] || null,
+        cancelled: typeof item.description === 'string' && item.description.toLowerCase().includes('cancelled'),
       }));
       setSchedule(allGames);
     } catch (err) {

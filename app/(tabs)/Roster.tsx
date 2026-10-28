@@ -40,13 +40,15 @@ const RosterScreen = () => {
       const groupedRoster = {
         Defense: roster.filter((p) => ['D', 'LSM'].includes(p.position)),
         Attack: roster.filter((p) => p.position === 'A'),
-        Middies: roster.filter((p) => p.position === 'M'),
+        Middies: roster.filter((p) => ['M', 'SSMD'].includes(p.position)),
         Goalies: roster.filter((p) => p.position === 'G'),
         'Face-Off': roster.filter((p) => p.position === 'FO'),
       };
 
-      const imagePromises = roster.map((player) => Image.prefetch(player.imageUrl));
-      Promise.all(imagePromises).then(() => setGroupedRoster(groupedRoster));
+      setGroupedRoster(groupedRoster);
+
+      // Prefetch images in the background without blocking the grid
+      roster.forEach((player) => Image.prefetch(player.imageUrl).catch(() => {}));
     }
   }, [roster, loading]);
 
