@@ -21,6 +21,17 @@ export const getNotificationApiKey = (): string => {
   return getEnvVariable('api_key');
 };
 
+// Base URL (host root, no /api/v1) and key for the gtlacrosse.com mobile API
+export const getMobileApiUrl = (): string => {
+  return getEnvVariable('mobile_api_url').replace(/\/+$/, '');
+};
+
+export const getMobileApiKey = (): string => {
+  return getEnvVariable('mobile_api_key');
+};
+
 export default {
   getNotificationApiKey,
+  getMobileApiUrl,
+  getMobileApiKey,
 };

@@ -14,6 +14,7 @@ type CareerStats = {
 
 type Player = {
   id: number;
+  slug?: string;
   playerName: string;
   position: string;
   number: number;
@@ -40,7 +41,7 @@ const RosterScreen = () => {
       const groupedRoster = {
         Defense: roster.filter((p) => ['D', 'LSM'].includes(p.position)),
         Attack: roster.filter((p) => p.position === 'A'),
-        Middies: roster.filter((p) => ['M', 'SSMD'].includes(p.position)),
+        Middies: roster.filter((p) => ['M', 'SSMD', 'SSDM'].includes(p.position)),
         Goalies: roster.filter((p) => p.position === 'G'),
         'Face-Off': roster.filter((p) => p.position === 'FO'),
       };
@@ -63,7 +64,7 @@ const RosterScreen = () => {
       // If sorting by "number", compare as numbers
       if (sortColumn === 'year') {
         // Define a custom order for the year field
-        const yearOrder = ['Fr', 'So', 'Jr', 'Sr'];
+        const yearOrder = ['Fr', 'So', 'Jr', 'Sr', 'Gr'];
         valueA = yearOrder.indexOf(a.year);
         valueB = yearOrder.indexOf(b.year);
       } else if (sortColumn === 'number') {
@@ -161,7 +162,7 @@ const RosterScreen = () => {
           data={sortRoster()}
           keyExtractor={(player) => player.id.toString()}
           renderItem={({ item: player }) => {
-            const playerSlug = player.playerName.toLowerCase().replace(/\s+/g, '-');
+            const playerSlug = player.slug ?? player.playerName.toLowerCase().replace(/\s+/g, '-');
             return (
             <Link
               href={`/roster/${playerSlug}`}
@@ -222,8 +223,8 @@ const RosterScreen = () => {
                 player.id?.toString() || `player-${Math.random()}`
               } // Ensure unique keys for players
               renderItem={({ item: player }) => {
-                const playerSlug = player.playerName.toLowerCase().replace(/\s+/g, '-');
-                const isDefaultImage = player.imageUrl.includes('headshot_default.jpg');
+                const playerSlug = player.slug ?? player.playerName.toLowerCase().replace(/\s+/g, '-');
+                const isDefaultImage = player.imageUrl.includes('headshot_default');
                 const transform = imageConfig
                   ? (isDefaultImage ? imageConfig.rosterGrid.default : imageConfig.rosterGrid.player)
                   : (isDefaultImage 

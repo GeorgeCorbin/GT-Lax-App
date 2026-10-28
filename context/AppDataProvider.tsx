@@ -1,7 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import axios from 'axios';
-import Papa from 'papaparse';
-import { XMLParser } from 'fast-xml-parser';
 import * as FileSystem from 'expo-file-system';
 import { Image } from 'react-native';
 import * as Notifications from 'expo-notifications';
@@ -9,7 +7,7 @@ import { useRouter } from "expo-router";
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getNotificationApiKey } from '@/utils/config';
 import { 
-  fetchRSSFeed, 
+  fetchLatestArticles, 
   saveArticlesToFile, 
   loadArticlesFromFile, 
   mergeArticles,
@@ -22,6 +20,16 @@ import {
 import localFeatureFlags from '@/local_feature_flags';
 import { getFeatureFlags, getExpoToken, EvaluatedFeatureFlags } from '@/utils/featureFlagService';
 import { displayExpoTokenInTerminal } from '@/utils/devTokenDisplay';
+import { apiGet } from '@/utils/apiClient';
+import {
+  ApiGame,
+  ApiPlayer,
+  Game,
+  Player,
+  Ranking,
+  mapApiGame,
+  mapApiPlayer,
+} from '@/utils/apiMappers';
 
 export interface ShopItem {
   id: string;
@@ -33,39 +41,10 @@ export interface ShopItem {
   sizes: string[];
 }
 
-type Game = {
-  title: string;
-  link: string;
-  description: string;
-  category: string;
-  pubDate: string;
-  opponent: string | null;
-  score: string | null;
-};
-
-type CareerStats = {
-  headers: string[];
-  rows: string[][];
-} | null;
-
-type Player = {
-  id: number;
-  playerName: string;
-  position: string;
-  number: number;
-  year: string;
-  imageUrl: string;
-  height: string | null;
-  weight: string | null;
-  hometown: string | null;
-  state: string | null;
-  highSchool: string | null;
-  achievements: string[];
-  careerStats: CareerStats;
-};
-
 type Article = {
   id: number;
+  slug?: string;
+  content?: string;
   title: string;
   date: string;
   imageUrl: string;
@@ -106,7 +85,7 @@ type AppDataContextType = {
   fetchScheduleForSeason: (season: string) => Promise<void>;
   fetchArticles: (forceRefresh?: boolean) => Promise<void>;
   fetchRoster?: () => Promise<void>;
-  rankings: any[];
+  rankings: Ranking[];
   loadingRankings: boolean;
   imageConfig: ImageConfig | null;
   featureFlags: EvaluatedFeatureFlags;
@@ -268,7 +247,7 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
   const [roster, setRoster] = useState<Player[]>([]);
   const [articles, setArticles] = useState<Article[]>([]);
   const [loading, setLoading] = useState(true);
-  const [rankings, setRankings] = useState([]);
+  const [rankings, setRankings] = useState<Ranking[]>([]);
   const [loadingRankings, setLoadingRankings] = useState(true);
   const [imageConfig, setImageConfig] = useState<ImageConfig | null>(null);
   const [featureFlags, setFeatureFlags] = useState<EvaluatedFeatureFlags>({});
@@ -312,22 +291,8 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
   const fetchScheduleForSeason = async (season: string) => {
     setLoading(true);
     try {
-      const rssURL = `https://www.gtlacrosse.com/sports/mlax/${season}/schedule?print=rss`;
-      const scheduleResponse = await axios.get(rssURL);
-      const parser = new XMLParser({ ignoreAttributes: false });
-      const feed = parser.parse(scheduleResponse.data);
-      const items = feed.rss.channel.item;
-      const allGames = items.map((item: any) => ({
-        title: item.title,
-        link: item.link,
-        description: item.description,
-        category: item.category,
-        pubDate: item.pubDate,
-        opponent: item["ps:opponent"] || null,
-        score: item["ps:score"] || null,
-        cancelled: typeof item.description === 'string' && item.description.toLowerCase().includes('cancelled'),
-      }));
-      setSchedule(allGames);
+      const { data } = await apiGet<ApiGame[]>('/schedule', { season });
+      setSchedule(data.map(mapApiGame));
     } catch (err) {
       console.error('Error fetching schedule:', err);
       setSchedule([]);
@@ -354,7 +319,7 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
       
       if (forceRefresh) {
         // Fetch fresh data from RSS feed
-        const newArticles = await fetchRSSFeed(removeAutoArticles);
+        const newArticles = await fetchLatestArticles(removeAutoArticles);
         const existingArticles = await loadArticlesFromFile();
         const mergeResult = mergeArticles(existingArticles, newArticles, removeAutoArticles);
         
@@ -386,7 +351,7 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
           setArticles(localArticles);
           
           // Fetch new articles in the background
-          const newArticles = await fetchRSSFeed(removeAutoArticles);
+          const newArticles = await fetchLatestArticles(removeAutoArticles);
           const mergeResult = mergeArticles(localArticles, newArticles, removeAutoArticles);
           
           if (localFeatureFlags.disable_article_logs.enabled) {
@@ -406,7 +371,7 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
           setArticles(mergeResult.mergedArticles);
         } else {
           // If no local data, fetch from RSS
-          const newArticles = await fetchRSSFeed(removeAutoArticles);
+          const newArticles = await fetchLatestArticles(removeAutoArticles);
           
           if (localFeatureFlags.disable_article_logs.enabled) {
             // Debug date sorting for new articles
@@ -427,40 +392,17 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
 
   const fetchRoster = useCallback(async () => {
     try {
-      const [jsonResp, csvResp] = await Promise.all([
-        fetch('https://gt-lax-app.web.app/players.json'),
-        fetch('https://gt-lax-app.web.app/players/theroster.csv'),
-      ]);
-      const jsonData = await jsonResp.json();
-      const csvText = await csvResp.text();
-      const parsedCSV = Papa.parse(csvText, { header: true }).data;
-  
-      const jsonMap = new Map<string, any>(jsonData.map((p: any) => [p.playerName, p]));
+      const { data } = await apiGet<ApiPlayer[]>('/roster');
+      // Only players with a jersey number are listed
+      const basePlayers = data.filter((p) => p.number !== null && p.number !== undefined).map(mapApiPlayer);
+
       const combinedRoster = await Promise.all(
-        parsedCSV.map(async (player: any) => {
-          const j = jsonMap.get(player['Name']);
-          const imageUrl = j?.imageUrl || 'https://gt-lax-app.web.app/players/images/headshot_default.png';
-          const localImageUrl = await getLocalImageUri(imageUrl);
-          return {
-            id: Number(player['#']),
-            playerName: player['Name'],
-            position: player['Pos'],
-            number: Number(player['#']),
-            year: player['year']
-              ? player['year'].charAt(0).toUpperCase() + player['year'].slice(1).toLowerCase()
-              : '',
-            imageUrl: localImageUrl,
-            height: j?.height || null,
-            weight: j?.weight || null,
-            hometown: j?.hometown || null,
-            state: j?.state || null,
-            highSchool: j?.highSchool || null,
-            achievements: j?.achievements || [],
-            careerStats: j?.careerStats || null,
-          };
-        })
+        basePlayers.map(async (player) => ({
+          ...player,
+          imageUrl: await getLocalImageUri(player.imageUrl).catch(() => player.imageUrl),
+        }))
       );
-  
+
       setRoster(combinedRoster);
 
       // Prefetch all images in the background
@@ -483,8 +425,8 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
 
     const fetchRankings = async () => {
       try {
-        const response = await axios.get('https://gt-lax-app.web.app/current_rankings.json');
-        setRankings(response.data);
+        const { data } = await apiGet<Ranking[]>('/rankings');
+        setRankings(Array.isArray(data) ? data : []);
       } catch (error) {
         console.error('Error fetching rankings:', error);
       } finally {

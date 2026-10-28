@@ -1,7 +1,8 @@
 import axios from 'axios';
-import { XMLParser } from 'fast-xml-parser';
 import * as FileSystem from 'expo-file-system';
 import localFeatureFlags from '@/local_feature_flags';
+import { apiGet, resolveAssetUrl } from '@/utils/apiClient';
+import { ApiArticle, decodeEntities, formatArticleDate, htmlToMarkdown } from '@/utils/apiMappers';
 
 // Define a type for remove auto articles
 type RemoveAutoArticle = {
@@ -11,6 +12,7 @@ type RemoveAutoArticle = {
 
 export type Article = {
   id: number;
+  slug?: string;
   title: string;
   date: string;
   imageUrl: string;
@@ -84,163 +86,6 @@ export const getDateTimestamp = (dateStr: string): number => {
   }
 };
 
-export const fetchArticleContent = async (url: string): Promise<string> => {
-  try {
-    const response = await axios.get(url);
-    const html = response.data;
-    
-    // Log the raw HTML to check for paragraph breaks
-    if (localFeatureFlags.disable_article_logs.enabled) {
-      console.log("HTML contains paragraph divs:", html.includes('<div>&nbsp;</div>'));
-    }
-    
-    // First, handle empty paragraph divs by converting them to explicit paragraph markers
-    let processedHtml = html.replace(/<div>\s*&nbsp;\s*<\/div>/g, '<div>PARAGRAPH_BREAK</div>');
-    
-    // Extract the main content using the specific HTML structure
-    const contentMatch = processedHtml.match(/<div class="article-body">(.*?)<\/div>\s*<div class="article-footer/s);
-    
-    if (contentMatch && contentMatch[1]) {
-      let content = contentMatch[1];
-      
-      // Remove unwanted sections
-      content = content
-        .replace(/<div class="article-scores.*?<\/div>/s, '')
-        .replace(/<div class="related-links.*?<\/div>/s, '')
-        .replace(/<div class="sidebar.*?<\/div>\s*<\/div>\s*<\/div>/gs, '')
-        .replace(/<div class="sidebar article-sidebar.*?<\/div>\s*<\/div>\s*<\/div>/gs, '')
-        .replace(/<div class="article-gallery.*?<\/div>/s, '')
-        .replace(/<div class="brief-stats.*?<\/div>\s*<\/div>\s*<\/div>/gs, '')
-        .replace(/<div class="stats-box.*?<\/div>\s*<\/div>\s*<\/div>/gs, '')
-        .replace(/<div class="card-header.*?Team Stats.*?<\/table>.*?<\/div>/gs, '')
-        .replace(/Game Leaders.*?Full stats/gs, '');
-      
-      // Improved handling of player links - preserve both roster links and other links
-      content = content
-        // First handle player name links with relative paths (e.g., /roster/player-name)
-        .replace(/<a\s+href="(\/roster\/[^"]+)"[^>]*>([^<]+)<\/a>/g, (match: string, path: string, name: string) => {
-          if (localFeatureFlags.disable_article_logs.enabled) {
-            console.log(`Converting player link: ${name} -> ${path}`);
-          }
-          return `[${name}](${path})`;
-        })
-        // Then handle player name links with absolute paths
-        .replace(/<a\s+href="(https?:\/\/[^"]+\/roster\/[^"]+)"[^>]*>([^<]+)<\/a>/g, (match: string, url: string, name: string) => {
-          // Extract just the /roster/player-name part for internal navigation
-          const playerPath = url.match(/\/roster\/[^/?"]+/);
-          if (playerPath) {
-            if (localFeatureFlags.disable_article_logs.enabled) {
-              console.log(`Converting absolute player link: ${name} -> ${playerPath[0]}`);
-            }
-            return `[${name}](${playerPath[0]})`;
-          }
-          // Fallback to full URL if pattern doesn't match
-          if (localFeatureFlags.disable_article_logs.enabled) {
-            console.log(`Could not extract player path from URL: ${url}, using full URL`);
-          }
-          return `[${name}](${url})`;
-        })
-        // Then handle all other links
-        .replace(/<a\s+href="([^"]+)"[^>]*>([^<]+)<\/a>/g, (match: string, url: string, name: string) => {
-          if (localFeatureFlags.disable_article_logs.enabled) {
-            console.log(`Converting regular link: ${name} -> ${url}`);
-          }
-          return `[${name}](${url})`;
-        });
-      
-      // Handle explicit paragraph breaks
-      const paragraphs = content.split('<div>PARAGRAPH_BREAK</div>');
-      
-      // Process each paragraph - clean up HTML and convert to plain text
-      const processedParagraphs = paragraphs.map((paragraph: string) => {
-        return paragraph
-          .replace(/<br\s*\/?>/gi, '\n')
-          .replace(/<p>/gi, '')
-          .replace(/<\/p>/gi, '')
-          .replace(/<div>/gi, '')
-          .replace(/<\/div>/gi, '')
-          .replace(/<[^>]*>/g, '')
-          .replace(/&nbsp;/g, ' ')
-          .replace(/&amp;/g, '&')
-          .replace(/\s+/g, ' ')
-          .trim();
-      });
-      
-      // Join processed paragraphs with two newlines for proper markdown paragraphs
-      const finalContent = processedParagraphs.join('\n\n');
-      if (localFeatureFlags.disable_article_logs.enabled) {
-        console.log("Final content paragraph count:", processedParagraphs.length);
-      }
-      
-      return finalContent;
-    }
-    
-    // Fallback: try to get content from article-text if the first method fails
-    const altContentMatch = processedHtml.match(/<div class="article-text[^>]*>(.*?)<div class="article-footer/s);
-    if (altContentMatch && altContentMatch[1]) {
-      let content = altContentMatch[1];
-      
-      // Remove unwanted sections
-      content = content
-        .replace(/<div class="article-date">.*?<\/div>/s, '')
-        .replace(/<h1 class="article-title">.*?<\/h1>/s, '')
-        .replace(/<div class="sidebar.*?<\/div>\s*<\/div>\s*<\/div>/gs, '')
-        .replace(/<div class="brief-stats.*?<\/div>\s*<\/div>\s*<\/div>/gs, '')
-        .replace(/<div class="stats-box.*?<\/div>\s*<\/div>\s*<\/div>/gs, '')
-        .replace(/Game Leaders.*?Full stats/gs, '');
-      
-      // Improved handling of player links - preserve both roster links and other links
-      content = content
-        // First handle player name links with relative paths
-        .replace(/<a\s+href="(\/roster\/[^"]+)"[^>]*>([^<]+)<\/a>/g, (match: string, path: string, name: string) => {
-          console.log(`Found player link: ${name} -> ${path}`);
-          return `[${name}](${path})`;
-        })
-        // Then handle player name links with absolute paths
-        .replace(/<a\s+href="(https?:\/\/[^"]+\/roster\/[^"]+)"[^>]*>([^<]+)<\/a>/g, (match: string, url: string, name: string) => {
-          // Extract just the /roster/player-name part for internal navigation
-          const playerPath = url.match(/\/roster\/[^/?"]+/);
-          if (playerPath) {
-            console.log(`Found absolute player link: ${name} -> ${playerPath[0]}`);
-            return `[${name}](${playerPath[0]})`;
-          }
-          // Fallback to full URL if pattern doesn't match
-          return `[${name}](${url})`;
-        })
-        // Then handle all other links
-        .replace(/<a\s+href="([^"]+)"[^>]*>([^<]+)<\/a>/g, (match: string, url: string, name: string) => `[${name}](${url})`);
-      
-      // Handle explicit paragraph breaks
-      const paragraphs = content.split('<div>PARAGRAPH_BREAK</div>');
-      
-      // Process each paragraph - clean up HTML and convert to plain text
-      const processedParagraphs = paragraphs.map((paragraph: string) => {
-        return paragraph
-          .replace(/<br\s*\/?>/gi, '\n')
-          .replace(/<p>/gi, '')
-          .replace(/<\/p>/gi, '')
-          .replace(/<div>/gi, '')
-          .replace(/<\/div>/gi, '')
-          .replace(/<[^>]*>/g, '')
-          .replace(/&nbsp;/g, ' ')
-          .replace(/&amp;/g, '&')
-          .replace(/\s+/g, ' ')
-          .trim();
-      });
-      
-      // Join processed paragraphs with two newlines for proper markdown paragraphs
-      const finalContent = processedParagraphs.join('\n\n');
-      
-      return finalContent;
-    }
-    
-    return '';
-  } catch (error) {
-    console.error('Error fetching article content:', error);
-    return '';
-  }
-};
-
 // Helper function to check if an article is older than 2 years
 const isArticleTooOld = (dateStr: string): boolean => {
   try {
@@ -270,21 +115,6 @@ const isCommitmentOrTransferArticle = (title: string): boolean => {
          lowerTitle.includes('transfers to georgia tech') ||
          lowerTitle.includes('transfer to georgia tech');
 };
-
-// Interface for RSS feed items
-interface RSSFeedItem {
-  title: string;
-  pubDate: string;
-  link: string;
-  'media:content'?: {
-    '@_url'?: string;
-    url?: string;
-  };
-  enclosure?: {
-    '@_url'?: string;
-    url?: string;
-  };
-}
 
 // Helper function to generate a unique ID for an article
 const generateArticleId = (title: string, date: string): number => {
@@ -387,148 +217,43 @@ const shouldAutoRemoveArticle = (article: Article, removeList: RemoveAutoArticle
   });
 };
 
-export const fetchRSSFeed = async (removeAutoArticles: RemoveAutoArticle[] = []): Promise<Article[]> => {
+const mapApiArticle = (a: ApiArticle): Article => {
+  const title = decodeEntities(a.title);
+  const date = formatArticleDate(a.publishedAt, a.publishedAtPrecision);
+  return {
+    id: generateArticleId(title, date),
+    slug: a.slug,
+    title,
+    date,
+    imageUrl: resolveAssetUrl(a.featuredImageUrl) || 'https://gt-lax-app.web.app/assets/default-article.jpg',
+    imageAuthor: a.photoCredit || '',
+    contentUrl: a.canonicalUrl,
+    content: a.body ? htmlToMarkdown(a.body) : undefined,
+  };
+};
+
+// Articles from the mobile API; the API already returns them newest first
+const fetchArticlesFromApi = async (removeAutoArticles: RemoveAutoArticle[]): Promise<Article[]> => {
+  const { data } = await apiGet<ApiArticle[]>('/articles', { limit: 50 });
+  return data
+    .filter(a => a.type !== 'commitment' && !a.tags?.includes('commitment'))
+    .map(mapApiArticle)
+    .filter(article => !isCommitmentOrTransferArticle(article.title))
+    .filter(article => !shouldAutoRemoveArticle(article, removeAutoArticles))
+    .sort((a, b) => getDateTimestamp(b.date) - getDateTimestamp(a.date));
+};
+
+export const fetchLatestArticles = async (removeAutoArticles: RemoveAutoArticle[] = []): Promise<Article[]> => {
   try {
-    console.log('Fetching RSS feed...');
-    const rssURL = 'https://www.gtlacrosse.com/landing/headlines-featured?print=rss';
-    
     // If no remove list was provided, fetch it
     if (removeAutoArticles.length === 0) {
-      console.log('No remove list provided to fetchRSSFeed, fetching it now...');
       removeAutoArticles = await fetchRemoveAutoArticles();
     }
-    
-    const response = await axios.get(rssURL);
-    console.log('RSS feed response received');
-    
-    const parser = new XMLParser({ ignoreAttributes: false });
-    const feed = parser.parse(response.data);
-    
-    console.log('Feed parsed, items:', feed.rss?.channel?.item?.length);
-    
-    if (!feed.rss || !feed.rss.channel || !feed.rss.channel.item) {
-      console.error('Invalid RSS feed structure:', JSON.stringify(feed, null, 2));
-      return [];
-    }
-    
-    const items: RSSFeedItem[] = Array.isArray(feed.rss.channel.item) 
-      ? feed.rss.channel.item 
-      : [feed.rss.channel.item];
-    
-    // Handle empty RSS feed
-    if (items.length === 0 || !items[0].title) {
-      console.log('RSS feed is empty or invalid');
-      return [];
-    }
-    
-    const articles: Article[] = await Promise.all(
-      items
-        .filter(item => !isCommitmentOrTransferArticle(item.title)) // Filter out commitment and transfer announcements
-        .map(async (item: RSSFeedItem) => {
-          // Format the date from RSS format to our desired format
-          let formattedDate = '';
-          try {
-            // RSS dates typically come in RFC 2822 format, e.g., "Wed, 14 Jun 2023 12:00:00 GMT"
-            // First check if we can parse it as a valid date
-            const pubDate = new Date(item.pubDate);
-            
-            if (isNaN(pubDate.getTime())) {
-              console.error(`Invalid RSS pubDate: "${item.pubDate}"`);
-              // Use current date as fallback
-              const today = new Date();
-              formattedDate = today.toLocaleDateString('en-US', {
-                month: 'short',
-                day: 'numeric',
-                year: 'numeric'
-              });
-            } else {
-              // Valid date - format it consistently
-              const year = pubDate.getFullYear();
-              const day = pubDate.getDate();
-              const monthIndex = pubDate.getMonth();
-              const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-              
-              // Use direct string construction for consistent format
-              formattedDate = `${months[monthIndex]} ${day}, ${year}`;
-              
-              // Double-check with a regex to ensure it matches our expected format
-              if (!/^[A-Za-z]{3}\s+\d{1,2},\s+\d{4}$/.test(formattedDate)) {
-                console.warn(`Date format validation failed: "${formattedDate}" from "${item.pubDate}"`);
-                // Try again with toLocaleDateString as backup
-                try {
-                  formattedDate = pubDate.toLocaleDateString('en-US', {
-                    month: 'short',
-                    day: 'numeric',
-                    year: 'numeric'
-                  });
-                } catch (e) {
-                  console.error(`toLocaleDateString failed: ${e}`);
-                  // Last resort fallback
-                  formattedDate = `Jan 1, ${year}`;
-                }
-              }
-            }
-          } catch (e) {
-            console.error(`Error formatting date "${item.pubDate}":`, e);
-            // Fallback to today's date
-            const today = new Date();
-            const year = today.getFullYear();
-            const day = today.getDate();
-            const monthIndex = today.getMonth();
-            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-            formattedDate = `${months[monthIndex]} ${day}, ${year}`;
-          }
-
-          // Get the full size image URL by removing the size parameters
-          const rawImageUrl = item['media:content']?.['@_url'] || 
-                          item['media:content']?.url || 
-                          item.enclosure?.['@_url'] || 
-                          item.enclosure?.url || 
-                          '';
-          
-          // Check if we got a valid image URL
-          //   console.log(`Article "${item.title}" raw image URL:`, rawImageUrl);
-          
-          // Clean up the URL if needed
-          const imageUrl = rawImageUrl.replace(/\?max_width=\d+&max_height=\d+/, '');
-          //   console.log(`Article "${item.title}" cleaned image URL:`, imageUrl);
-          
-          // Use a default image if no valid image URL is available
-          const finalImageUrl = imageUrl || 'https://gt-lax-app.web.app/assets/default-article.jpg';
-          //   console.log(`Article "${item.title}" final image URL:`, finalImageUrl);
-
-          // Fetch article content directly from the article URL
-          const content = await fetchArticleContent(item.link);
-
-          return {
-            id: generateArticleId(item.title, formattedDate),
-            title: item.title,
-            date: formattedDate,
-            imageUrl: finalImageUrl,
-            imageAuthor: 'Kevin Schoonover', // Default author, can be updated if available in RSS
-            contentUrl: item.link,
-            content: content
-          };
-        })
-    );
-
-    // Sort articles by date (newest first)
-    const sortedArticles = articles
-      .sort((a, b) => getDateTimestamp(b.date) - getDateTimestamp(a.date))
-      // Filter out articles in the remove auto list
-      .filter(article => {
-        const shouldRemove = shouldAutoRemoveArticle(article, removeAutoArticles);
-        if (shouldRemove) {
-          console.log(`Removing article from RSS feed: "${article.title}" (${article.date})`);
-        }
-        return !shouldRemove;
-      });
-      
-    console.log('Articles sorted and filtered, returning:', sortedArticles.length);
-    
-    return sortedArticles;
+    const articles = await fetchArticlesFromApi(removeAutoArticles);
+    console.log('Articles fetched from mobile API:', articles.length);
+    return articles;
   } catch (error) {
-    console.error('Error fetching RSS feed:', error);
+    console.error('Error fetching articles:', error);
     return [];
   }
 };

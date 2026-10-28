@@ -5,7 +5,9 @@ import Markdown from 'react-native-markdown-display';
 import Colors from '@/constants/Colors'; // Ensure this path is correct
 import { useLocalSearchParams, router } from 'expo-router';
 import styles from '../../constants/styles/news'; // Updated path for styles
-import { fetchArticleContent } from '@/utils/articleUtils';
+import { apiGet } from '@/utils/apiClient';
+import { useAppData } from '@/context/AppDataProvider';
+import { ApiArticle, htmlToMarkdown } from '@/utils/apiMappers';
 
 interface Article {
   id: number;
@@ -132,6 +134,8 @@ const Articles = ({ selectedArticle }: { selectedArticle: Article }) => {
   const imageUrl = searchParams.imageUrl || '';
   const imageAuthor = searchParams.imageAuthor || '';
   const contentUrl = searchParams.contentUrl || '';
+  const slug = searchParams.slug || '';
+  const { articles } = useAppData();
   const [markdownContent, setMarkdownContent] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [debugInfo, setDebugInfo] = useState('');
@@ -143,8 +147,19 @@ const Articles = ({ selectedArticle }: { selectedArticle: Article }) => {
       console.log('Fetching article content from URL:', contentUrl);
       
       if (typeof contentUrl === 'string') {
-        // Try to get the cleaned content using our existing fetchArticleContent helper
-        const cleanedContent = await fetchArticleContent(contentUrl);
+        let cleanedContent = '';
+        if (typeof slug === 'string' && slug) {
+          try {
+            const { data } = await apiGet<ApiArticle>(`/articles/${slug}`);
+            cleanedContent = htmlToMarkdown(data.body);
+          } catch (apiError) {
+            console.warn('Mobile API article failed, using cached content:', apiError);
+          }
+        }
+        // Fall back to the content cached with the article list
+        if (!cleanedContent.trim()) {
+          cleanedContent = articles.find(a => a.contentUrl === contentUrl)?.content ?? '';
+        }
         
         if (cleanedContent && cleanedContent.trim().length > 0) {
           console.log('Got cleaned content, length:', cleanedContent.length);
@@ -183,7 +198,7 @@ const Articles = ({ selectedArticle }: { selectedArticle: Article }) => {
         placeholder={blurhash}
         cachePolicy="memory-disk"
       />
-      <Text style={styles.imageAuthor}>Photo by: {imageAuthor}</Text>
+      {!!imageAuthor && <Text style={styles.imageAuthor}>Photo by: {imageAuthor}</Text>}
       <Text style={styles.detailTitle}>{title}</Text>
       <Text style={styles.detailDate}>{date}</Text>
       

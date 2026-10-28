@@ -2,46 +2,17 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Linking, ScrollView, Alert } from 'react-native';
 import { Image } from 'expo-image';
 import Colors from '@/constants/Colors';
-import { isHomeTeam, extractTeams, getTeamLogo, getFieldImage, loadFieldImages, getRankingForTeamOnDate } from '@/utils/gameUtils';
+import { getTeamLogoSource, getRankingForTeamOnDate } from '@/utils/gameUtils';
+import { Game } from '@/utils/apiMappers';
 import { useSearchParams, useRouter } from 'expo-router/build/hooks';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useAppData } from '@/context/AppDataProvider';
 
 const NWS_API_URL = 'https://api.weather.gov';
 
-type GameInfo = {
-  id: string;
-  location: string;
-  fieldImage: string;
-  fieldName: string;
-  latitude: number;
-  longitude: number;
-  conference: string;
-  region: string;
-  coverageText: string;
-  coverageLink: string;
-};
-
 const GameCard = () => {
   const params = useSearchParams();
   const router = useRouter();
-  const [gameInfo, setGameInfo] = useState<GameInfo[]>([]);
-  const [loadingGameInfo, setLoadingGameInfo] = useState(true);
-
-  useEffect(() => {
-    const fetchGameInfo = async () => {
-      try {
-        // Fetch game info from the server
-        const response = await fetch(`https://gt-lax-app.web.app/game_info.json`);
-        const gameInfo = await response.json();
-        setGameInfo(gameInfo);
-        setLoadingGameInfo(false);
-      } catch (error) {
-        console.error('Error fetching game info:', error);
-      }
-    };
-    fetchGameInfo();
-  }, []);
 
   if (!params || !params.get('game') || !params.get('teamLogos')) {
     return (
@@ -50,40 +21,36 @@ const GameCard = () => {
       </View>
     );
   }
-  const game = JSON.parse(params.get('game')!);
+  const game: Game = JSON.parse(params.get('game')!);
   const teamLogos = JSON.parse(params.get('teamLogos')!);
   
-  const { title, pubDate, description } = game;
-
-  // Use gameUtils to extract teams and determine if it's a home game
-  const { awayTeam, homeTeam } = extractTeams(title);
-  const isHome = isHomeTeam(title);
+  const { pubDate, awayTeam, homeTeam } = game;
   
   // Display names should not show the conference tag
   const awayDisplayName = awayTeam.startsWith('TBD_') ? 'TBD' : awayTeam;
   const homeDisplayName = homeTeam.startsWith('TBD_') ? 'TBD' : homeTeam;
 
-  const normalizeTeamName = (team: string) => team.toLowerCase().replace(/\s+/g, '');
+  const isSELCPlayoff = game.eventType === 'SELC';
+  const isMCLAPlayoff = game.eventType === 'MCLA';
 
-  const homeTeamId = normalizeTeamName(homeTeam);
-  const awayTeamId = normalizeTeamName(awayTeam);
-  
-  const homeGameInfo = gameInfo?.find(info => normalizeTeamName(info.id) === homeTeamId);
-  const awayGameInfo = gameInfo?.find(info => normalizeTeamName(info.id) === awayTeamId);
-  
-  const homeTeamConference = homeGameInfo?.conference;
-  const homeTeamRegion = homeGameInfo?.region;
-  const awayTeamConference = awayGameInfo?.conference;
-  const awayTeamRegion = awayGameInfo?.region;
-  const isSELCPlayoff = game.description.includes('SELC');
-  const isMCLAPlayoff = game.description.includes('MCLA');
-  
-  const fieldImage = isSELCPlayoff ? gameInfo.find(info => info.id === 'SELC')?.fieldImage : (isMCLAPlayoff ? gameInfo.find(info => info.id === 'MCLA')?.fieldImage : homeGameInfo?.fieldImage);
-  const field = isSELCPlayoff ? gameInfo.find(info => info.id === 'SELC')?.fieldName : (isMCLAPlayoff ? gameInfo.find(info => info.id === 'MCLA')?.fieldName : homeGameInfo?.fieldName);
-  const gameLocation = isSELCPlayoff ? gameInfo.find(info => info.id === 'SELC')?.location : (isMCLAPlayoff ? gameInfo.find(info => info.id === 'MCLA')?.location : homeGameInfo?.location);
-  const latitude = isSELCPlayoff ? gameInfo.find(info => info.id === 'SELC')?.latitude : (isMCLAPlayoff ? gameInfo.find(info => info.id === 'MCLA')?.latitude : homeGameInfo?.latitude);
-  const longitude = isSELCPlayoff ? gameInfo.find(info => info.id === 'SELC')?.longitude : (isMCLAPlayoff ? gameInfo.find(info => info.id === 'MCLA')?.longitude : homeGameInfo?.longitude);
+  // The opponent's conference/division comes from the API
+  const GEORGIA_TECH = { conference: 'SELC', region: 'North' };
+  const capitalize = (s?: string | null) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : undefined);
+  const conferenceFor = (team: string) => {
+    if (team === 'Georgia Tech') return GEORGIA_TECH;
+    const opp = game.opponentInfo;
+    return { conference: opp?.conference?.toUpperCase(), region: capitalize(opp?.division ?? opp?.region) };
+  };
+  const { conference: homeTeamConference, region: homeTeamRegion } = conferenceFor(homeTeam);
+  const { conference: awayTeamConference, region: awayTeamRegion } = conferenceFor(awayTeam);
 
+  const fieldImage = game.venue?.imageUrl;
+  const field = game.venue?.name;
+  const gameLocation = [game.venue?.city, game.venue?.state].filter(Boolean).join(', ');
+  const latitude = game.venue?.latitude;
+  const longitude = game.venue?.longitude;
+  const coverageText = game.coverageText ?? '';
+  const coverageLink = game.coverageLink ?? '';
 
   const { rankings, loadingRankings, featureFlags, loadingFeatureFlags } = useAppData();
   const [awayRanking, setAwayRanking] = useState<number | null>(null);
@@ -179,7 +146,7 @@ const GameCard = () => {
       }
     };
 
-    if (!loadingGameInfo && latitude && longitude) {
+    if (latitude && longitude) {
       fetchWeather();
     }    
     if (!loadingRankings) {
@@ -188,7 +155,7 @@ const GameCard = () => {
       setAwayRanking(awayRank);
       setHomeRanking(homeRank);
     }
-  }, [rankings, latitude, longitude, awayTeam, homeTeam, pubDate, loadingGameInfo]);
+  }, [rankings, latitude, longitude, awayTeam, homeTeam, pubDate]);
 
   if (loadingFeatureFlags) {
     return (
@@ -220,7 +187,7 @@ const GameCard = () => {
       )}
 
       {/* Stadium Name*/}
-      {featureFlags.game_info_field_name?.enabled && (
+      {featureFlags.game_info_field_name?.enabled && !!field && (
         <Text style={styles.detailPosition}>
           Field: {field}
         </Text>
@@ -229,16 +196,16 @@ const GameCard = () => {
       {/* Team Logos Section */}
       <View style={styles.teamRow}>
         <View style={styles.team}>
-          <Image source={getTeamLogo(teamLogos, awayTeam)} style={styles.logo} contentFit="contain" />
+          <Image source={getTeamLogoSource(teamLogos, awayTeam, game.awayLogoUrl)} style={styles.logo} contentFit="contain" />
           <Text style={styles.teamName}>{awayRanking ? `#${awayRanking} ` : ''}{awayDisplayName}</Text>
             <Text style={styles.conferenceName}>
             {awayTeamConference}
             {awayTeamRegion && `, ${awayTeamRegion}`}
             </Text>
         </View>
-        <Text style={styles.vsText}>{isSELCPlayoff || isMCLAPlayoff ? 'vs.' : '@'}</Text>
+        <Text style={styles.vsText}>{isSELCPlayoff || isMCLAPlayoff || game.isNeutral ? 'vs.' : '@'}</Text>
         <View style={styles.team}>
-          <Image source={getTeamLogo(teamLogos, homeTeam)} style={styles.logo} contentFit="contain" />
+          <Image source={getTeamLogoSource(teamLogos, homeTeam, game.homeLogoUrl)} style={styles.logo} contentFit="contain" />
           <Text style={styles.teamName}>{homeRanking ? `#${homeRanking} ` : ''}{homeDisplayName}</Text>
           <Text style={styles.conferenceName}>
             {homeTeamConference}
@@ -251,10 +218,9 @@ const GameCard = () => {
       <View style={styles.details}>
         {/* Date */}
         <Text style={styles.date}>
-          {new Date(pubDate).toLocaleString('en-US', {
-              hour: 'numeric',
-              minute: '2-digit',
-            })} on {new Date(pubDate).toLocaleString('en-US', {
+          {game.hasTime
+            ? `${new Date(pubDate).toLocaleString('en-US', { hour: 'numeric', minute: '2-digit' })} on `
+            : 'Time TBA on '}{new Date(pubDate).toLocaleString('en-US', {
               weekday: 'long',
               month: 'short',
               day: 'numeric',
@@ -262,18 +228,18 @@ const GameCard = () => {
         </Text>
 
         {/* Coverage */}
-        {featureFlags.game_info_streaming?.enabled && (new Date(pubDate).getDate() > (new Date().getDate() - 1) && homeGameInfo?.coverageText !== "") && (
+        {featureFlags.game_info_streaming?.enabled && (new Date(pubDate).getDate() > (new Date().getDate() - 1) && coverageText !== "") && (
           <Text style={styles.detailText}>
             Coverage:{' '}
-            {homeGameInfo?.coverageLink.trim() !== "" ? (
+            {coverageLink.trim() !== "" ? (
               <Text
                 style={{ color: Colors.textSecondary, textDecorationLine: 'underline' }}
-                onPress={() => Linking.openURL(homeGameInfo?.coverageLink!)}
+                onPress={() => Linking.openURL(coverageLink)}
               >
-                {homeGameInfo?.coverageText}
+                {coverageText}
               </Text>
             ) : (
-              homeGameInfo.coverageText
+              coverageText
             )}
           </Text>
         )}

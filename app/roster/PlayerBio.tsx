@@ -36,7 +36,7 @@ const PlayerBio = ({ selectedPlayer }: { selectedPlayer: Player | null }) => {
     );
   }
 
-  const isDefaultImage = selectedPlayer.imageUrl.includes('headshot_default.jpg');
+  const isDefaultImage = selectedPlayer.imageUrl.includes('headshot_default');
   const contentPosition = imageConfig
     ? (isDefaultImage ? imageConfig.playerProfile.default : imageConfig.playerProfile.player)
     : (isDefaultImage ? { top: '50%', left: '50%' } : { top: '20%', left: '50%' });
@@ -44,7 +44,7 @@ const PlayerBio = ({ selectedPlayer }: { selectedPlayer: Player | null }) => {
   const getFullPosition = (pos: string) => {
     if (pos === 'D' || pos === 'LSM') return 'Defense';
     if (pos === 'A') return 'Attack';
-    if (pos === 'M') return 'Midfield';
+    if (pos === 'M' || pos === 'SSDM' || pos === 'SSMD') return 'Midfield';
     if (pos === 'G' || pos === 'Goalies') return 'Goalie';
     if (pos === 'FO' || pos === 'Face-Off') return 'Face-Off';
     return pos;

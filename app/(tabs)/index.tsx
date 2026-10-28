@@ -9,6 +9,7 @@ import localFeatureFlags from '@/local_feature_flags';
 
 interface Article {
   id: number;
+  slug?: string;
   title: string;
   date: string;
   imageUrl: string;
@@ -90,6 +91,7 @@ const NewsScreen = () => {
             imageUrl: item.imageUrl,
             imageAuthor: item.imageAuthor,
             contentUrl: item.contentUrl,
+            slug: item.slug ?? '',
           },
         }}
         style={styles.card}

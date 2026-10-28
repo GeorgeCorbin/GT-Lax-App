@@ -1,0 +1,10 @@
+[debug] [2026-01-30T00:20:48.316Z] ----------------------------------------------------------------------
+[debug] [2026-01-30T00:20:48.319Z] Command:       /Users/georgecorbin/.nvm/versions/node/v22.13.1/bin/node /Users/georgecorbin/.nvm/versions/node/v22.13.1/bin/firebase deploy --only hosting
+[debug] [2026-01-30T00:20:48.319Z] CLI Version:   15.3.1
+[debug] [2026-01-30T00:20:48.319Z] Platform:      darwin
+[debug] [2026-01-30T00:20:48.319Z] Node Version:  v22.13.1
+[debug] [2026-01-30T00:20:48.319Z] Time:          Thu Jan 29 2026 19:20:48 GMT-0500 (Eastern Standard Time)
+[debug] [2026-01-30T00:20:48.319Z] ----------------------------------------------------------------------
+[debug] 
+[error] 
+[error] Error: Not in a Firebase app directory (could not locate firebase.json)
