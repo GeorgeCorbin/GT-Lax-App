@@ -6,6 +6,7 @@ import { Link } from 'expo-router';
 // @ts-ignore
 import SwitchSelector from 'react-native-switch-selector';
 import { useAppData } from '@/context/AppDataProvider';
+import DefaultHeadshot, { isDefaultHeadshot } from '@/components/DefaultHeadshot';
 
 type CareerStats = {
   headers: string[];
@@ -224,12 +225,10 @@ const RosterScreen = () => {
               } // Ensure unique keys for players
               renderItem={({ item: player }) => {
                 const playerSlug = player.slug ?? player.playerName.toLowerCase().replace(/\s+/g, '-');
-                const isDefaultImage = player.imageUrl.includes('headshot_default');
+                const isDefaultImage = isDefaultHeadshot(player.imageUrl);
                 const transform = imageConfig
-                  ? (isDefaultImage ? imageConfig.rosterGrid.default : imageConfig.rosterGrid.player)
-                  : (isDefaultImage 
-                      ? { scale: 1.3, translateX: 0, translateY: 5 }
-                      : { scale: 1.3, translateX: 0, translateY: 5 });
+                  ? imageConfig.rosterGrid.player
+                  : { scale: 1.3, translateX: 0, translateY: 5 };
                 
                 return (
                 <Link
@@ -238,6 +237,9 @@ const RosterScreen = () => {
                 >
                   <View style={styles.playerContainer}>
                     <View style={{ overflow: 'hidden', borderRadius: 50, marginBottom: 5, width: 100, height: 100 }}>
+                      {isDefaultImage ? (
+                        <DefaultHeadshot uri={player.imageUrl} logoWidth={72} />
+                      ) : (
                       <Image 
                         source={{ uri: player.imageUrl }} 
                         style={[
@@ -251,6 +253,7 @@ const RosterScreen = () => {
                           }
                         ]} 
                       />
+                      )}
                     </View>
                     {/* <Image source={{ uri: player.imageUrl }} style={styles.playerImage} /> */}
                     <Text style={styles.playerName}>{player.playerName || 'Unknown'}</Text>
