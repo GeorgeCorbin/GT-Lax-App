@@ -137,53 +137,52 @@ const Articles = ({ selectedArticle }: { selectedArticle: Article }) => {
   const [isLoading, setIsLoading] = useState(true);
   const [debugInfo, setDebugInfo] = useState('');
 
-  // Fetch content for the selected article
-  const fetchContent = async () => {
-    try {
-      setIsLoading(true);
-      console.log('Fetching article content from URL:', contentUrl);
-      
-      if (typeof contentUrl === 'string') {
-        let cleanedContent = '';
-        if (typeof slug === 'string' && slug) {
-          try {
-            const { data } = await apiGet<ApiArticle>(`/articles/${slug}`);
-            cleanedContent = htmlToMarkdown(data.body);
-          } catch (apiError) {
-            console.warn('Mobile API article failed, using cached content:', apiError);
-          }
-        }
-        // Fall back to the content cached with the article list
-        if (!cleanedContent.trim()) {
-          cleanedContent = articles.find(a => a.contentUrl === contentUrl)?.content ?? '';
-        }
-        
-        if (cleanedContent && cleanedContent.trim().length > 0) {
-          console.log('Got cleaned content, length:', cleanedContent.length);
-          console.log('Content has paragraph breaks:', cleanedContent.includes('\n\n'));
-          
-          // Count paragraphs for debugging
-          const paragraphs = cleanedContent.split('\n\n').filter(p => p.trim().length > 0);
-          setDebugInfo(`Paragraphs: ${paragraphs.length}`);
-          
-          setMarkdownContent(cleanedContent);
-        } else {
-          // Fallback message if content is empty
-          console.log('Got empty content, using fallback');
-          setMarkdownContent(`Georgia Tech Lacrosse welcomes ${title}! More details coming soon.`);
-        }
-      }
-    } catch (error) {
-      console.error('Error fetching article content:', error);
-      setMarkdownContent('Unable to load article content. Please try again later.');
-    } finally {
-      setIsLoading(false);
-    }
+  const showContent = (content: string) => {
+    const paragraphs = content.split('\n\n').filter(p => p.trim().length > 0);
+    setDebugInfo(`Paragraphs: ${paragraphs.length}`);
+    setMarkdownContent(content);
+    setIsLoading(false);
   };
 
+  // Show the copy saved with the article list right away (works offline and on weak signal),
+  // then fetch the latest version in the background and swap it in if it changed.
   useEffect(() => {
-    fetchContent();
-  }, [contentUrl]);
+    if (typeof contentUrl !== 'string') return;
+    let cancelled = false;
+
+    const cachedContent = articles.find(a => a.contentUrl === contentUrl)?.content?.trim() ?? '';
+    if (cachedContent) {
+      showContent(cachedContent);
+    } else {
+      setIsLoading(true);
+    }
+
+    const refreshContent = async () => {
+      let latestContent = '';
+      if (typeof slug === 'string' && slug) {
+        try {
+          const { data } = await apiGet<ApiArticle>(`/articles/${slug}`);
+          latestContent = htmlToMarkdown(data.body).trim();
+        } catch (apiError) {
+          console.warn('Mobile API article failed, keeping cached content:', apiError);
+        }
+      }
+      if (cancelled) return;
+
+      if (latestContent) {
+        if (latestContent !== cachedContent) showContent(latestContent);
+      } else if (!cachedContent) {
+        showContent(`Georgia Tech Lacrosse welcomes ${title}! More details coming soon.`);
+      }
+    };
+
+    refreshContent();
+    return () => {
+      cancelled = true;
+    };
+    // Re-run only when a different article is opened; a list refresh shouldn't reset the screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contentUrl, slug]);
   
   return (
     <ScrollView style={styles.container}>
