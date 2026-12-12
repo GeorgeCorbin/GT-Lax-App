@@ -3,25 +3,34 @@ import { View, Text, Image, ScrollView } from 'react-native';
 import AnimatedHeaderLayout from '@/components/AnimatedHeaderLayout';
 import Colors from '@/constants/Colors';
 import { styles } from '@/constants/styles/coachingStaff';
-import axios from 'axios';
+import { apiGet, resolveAssetUrl } from '@/utils/apiClient';
 
 const CoachingStaff = () => {
   interface CoachingStaffMember {
     name: string;
     title: string;
-    photo: string;
+    photo: string | null;
     bio: string;
   }
+  type ApiCoach = { name: string; title: string | null; positionGroup: string | null; photoUrl: string | null; bioShort: string | null };
   
   const [CoachingStaffData, setCoachingStaffData] = useState<CoachingStaffMember[]>([]);
 
   useEffect(() => {
     const fetchCoachingStaff = async () => {
       try {
-        const response = await axios.get('https://gt-lax-app.web.app/coaches.json');
-        setCoachingStaffData(response.data);
+        // Coaches are managed on the website (Admin > Coaches), in the order set there
+        const { data } = await apiGet<ApiCoach[]>('/coaches');
+        setCoachingStaffData(
+          data.map((c) => ({
+            name: c.name,
+            title: [c.title, c.positionGroup].filter(Boolean).join(', '),
+            photo: resolveAssetUrl(c.photoUrl),
+            bio: c.bioShort ?? '',
+          }))
+        );
       } catch (error) {
-        console.error('Error fetching student board data:', error);
+        console.error('Error fetching coaching staff:', error);
       }
     };
 
@@ -44,7 +53,7 @@ const CoachingStaff = () => {
                 <Text style={styles.bio}>{coach.bio}</Text>
               </View> */}
               <View style={styles.photoContainer}>
-                <Image source={{ uri: coach.photo }} style={styles.photo} />
+                {coach.photo ? <Image source={{ uri: coach.photo }} style={styles.photo} /> : <View style={styles.photo} />}
               </View>
               <View style={styles.textContainer}>
                 <Text style={styles.name}>{coach.name}</Text>

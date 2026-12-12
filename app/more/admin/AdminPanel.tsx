@@ -21,18 +21,6 @@ const AdminPanel = () => {
             </TouchableOpacity>
 
             <TouchableOpacity style={styles.panelButton}>
-                <Link href="/more/admin/ToggleStore" style={styles.panelButtonText}>
-                    Toggle Store
-                </Link>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.panelButton}>
-                <Link href="/more/admin/AddStoreItem" style={styles.panelButtonText}>
-                    Add Store Item
-                </Link>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.panelButton}>
                 <Link href="/more/admin/NewsSettings" style={styles.panelButtonText}>
                     News Settings
                 </Link>

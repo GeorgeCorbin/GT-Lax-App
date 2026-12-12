@@ -3,23 +3,27 @@ import { View, Text, Image, ScrollView } from 'react-native';
 import AnimatedHeaderLayout from '@/components/AnimatedHeaderLayout';
 import Colors from '@/constants/Colors';
 import { styles } from '@/constants/styles/studentBoard';
-import axios from 'axios';
+import { apiGet, resolveAssetUrl } from '@/utils/apiClient';
 
 const StudentBoard = () => {
   interface StudentBoardMember {
     name: string;
     title: string;
-    photo: string;
+    photo: string | null;
     bio: string;
   }
+  type ApiStaff = { id: string; name: string; title: string | null; photoUrl: string | null; bio: string | null };
   
   const [studentBoardData, setStudentBoardData] = useState<StudentBoardMember[]>([]);
 
   useEffect(() => {
     const fetchStudentBoard = async () => {
       try {
-        const response = await axios.get('https://gt-lax-app.web.app/studentBoard.json');
-        setStudentBoardData(response.data);
+        // Edited on the website under Admin > Mobile App > Student Board
+        const { data } = await apiGet<ApiStaff[]>('/staff');
+        setStudentBoardData(
+          data.map((m) => ({ name: m.name, title: m.title ?? '', photo: resolveAssetUrl(m.photoUrl), bio: m.bio ?? '' }))
+        );
       } catch (error) {
         console.error('Error fetching student board data:', error);
       }
@@ -36,7 +40,7 @@ const StudentBoard = () => {
           <View key={index} style={styles.memberRow}>
             <View style={styles.photoContainer}>
               <Text style={styles.position}>{member.title}</Text>
-              <Image source={{ uri: member.photo }} style={styles.photo} />
+              {member.photo ? <Image source={{ uri: member.photo }} style={styles.photo} /> : <View style={styles.photo} />}
             </View>
             <View style={styles.textContainer}>
               <Text style={styles.name}>{member.name}</Text>

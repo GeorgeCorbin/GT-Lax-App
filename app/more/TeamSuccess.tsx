@@ -3,7 +3,7 @@ import Markdown from 'react-native-markdown-display';
 import Colors from '@/constants/Colors';
 import FitImage from 'react-native-fit-image';
 import AnimatedHeaderLayout from '@/components/AnimatedHeaderLayout';
-import axios from 'axios';
+import { fetchAboutMarkdown } from '@/utils/aboutContent';
 import { useEffect, useState } from 'react';
 
 const TeamSuccess: React.FC = () => {
@@ -12,8 +12,7 @@ const TeamSuccess: React.FC = () => {
   useEffect(() => {
     const fetchMarkdownData = async () => {
       try {
-        const response = await axios.get('https://gt-lax-app.web.app/about/TeamSuccessText.md');
-        setMarkdownData(response.data);
+        setMarkdownData(await fetchAboutMarkdown('team-success', 'https://gt-lax-app.web.app/about/TeamSuccessText.md'));
       } catch (error) {
         console.error('Error fetching Team Success data:', error);
       }

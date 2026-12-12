@@ -269,6 +269,7 @@ export const htmlToMarkdown = (html: string | null | undefined): string => {
       return label ? `\n\n${'#'.repeat(Number(level))} ${label}\n\n` : '';
     })
     .replace(/<(strong|b)(\s[^>]*)?>([\s\S]*?)<\/\1>/gi, (_, _t, _a, text) => (stripTags(text).trim() ? `**${stripTags(text).trim()}**` : ''))
+    .replace(/<(em|i)(\s[^>]*)?>([\s\S]*?)<\/\1>/gi, (_, _t, _a, text) => (stripTags(text).trim() ? `*${stripTags(text).trim()}*` : ''))
     .replace(/<li[^>]*>/gi, '\n- ')
     .replace(/<\/li>/gi, '')
     .replace(/<\/(p|div|ul|ol|blockquote)>/gi, '\n\n');

@@ -18,7 +18,9 @@ import {
   MergeArticlesResult
 } from '@/utils/articleUtils';
 import localFeatureFlags from '@/local_feature_flags';
-import { getFeatureFlags, getExpoToken, EvaluatedFeatureFlags } from '@/utils/featureFlagService';
+import { getAppConfig, isVersionBelow, EvaluatedFeatureFlags } from '@/utils/featureFlagService';
+import Constants from 'expo-constants';
+import UpdateRequired from '@/components/UpdateRequired';
 import { displayExpoTokenInTerminal } from '@/utils/devTokenDisplay';
 import { apiGet } from '@/utils/apiClient';
 import {
@@ -30,16 +32,6 @@ import {
   mapApiGame,
   mapApiPlayer,
 } from '@/utils/apiMappers';
-
-export interface ShopItem {
-  id: string;
-  title: string;
-  Price: number;
-  imageUrl: string;
-  contentUrl: string;
-  colors: string[];
-  sizes: string[];
-}
 
 type Article = {
   id: number;
@@ -77,7 +69,6 @@ type ImageConfig = {
 };
 
 type AppDataContextType = {
-  shopItems: ShopItem[];
   schedule: Game[];
   roster: Player[];
   articles: Article[];
@@ -94,7 +85,6 @@ type AppDataContextType = {
 };
 
 const AppDataContext = createContext<AppDataContextType>({
-  shopItems: [],
   schedule: [],
   roster: [],
   articles: [],
@@ -242,7 +232,6 @@ const sendArticleNotification = async (newArticlesCount: number, articleTitles: 
 };
 
 export const AppDataProvider = ({ children }: { children: React.ReactNode }) => {
-  const [shopItems, setShopItems] = useState<ShopItem[]>([]);
   const [schedule, setSchedule] = useState<Game[]>([]);
   const [roster, setRoster] = useState<Player[]>([]);
   const [articles, setArticles] = useState<Article[]>([]);
@@ -251,6 +240,7 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
   const [loadingRankings, setLoadingRankings] = useState(true);
   const [imageConfig, setImageConfig] = useState<ImageConfig | null>(null);
   const [featureFlags, setFeatureFlags] = useState<EvaluatedFeatureFlags>({});
+  const [minimumVersion, setMinimumVersion] = useState<string | null>(null);
   const [loadingFeatureFlags, setLoadingFeatureFlags] = useState(true);
 
   const router = useRouter();
@@ -279,8 +269,9 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
     setLoadingFeatureFlags(true);
     try {
       await displayExpoTokenInTerminal();
-      const flags = await getFeatureFlags(true);
-      setFeatureFlags(flags);
+      const config = await getAppConfig(true);
+      setFeatureFlags(config.flags);
+      setMinimumVersion(config.minimumVersion);
     } catch (error) {
       console.error('Error fetching feature flags:', error);
     } finally {
@@ -431,10 +422,6 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
 
     const fetchAllData = async () => {
       try {
-        // --- Fetch Shop Items
-        const shopResponse = await axios.get('https://gt-lax-app.web.app/shops.json');
-        setShopItems(shopResponse.data);
-
         // --- Fetch Roster
         await fetchRoster();
         
@@ -491,9 +478,13 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
     refreshFeatureFlags();
   }, [refreshFeatureFlags]);
 
+  // Set in Admin > Mobile App on the website; older versions must update first
+  if (isVersionBelow(Constants.expoConfig?.version, minimumVersion)) {
+    return <UpdateRequired />;
+  }
+
   return (
     <AppDataContext.Provider value={{
-      shopItems,
       schedule,
       roster,
       articles,
