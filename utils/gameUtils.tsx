@@ -24,6 +24,7 @@ const TEAM_LOGO_ALIASES: Record<string, string> = {
   unh: 'newhampshire',
   mississippi: 'olemiss',
   'dominican(ca)': 'dominican',
+  texaschristian: 'tcu',
 };
 
 // Utility to get the team logo path

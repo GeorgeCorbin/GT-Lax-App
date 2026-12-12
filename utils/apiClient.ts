@@ -13,6 +13,12 @@ export type ApiResponse<T> = {
 const BASE_URL = getMobileApiUrl();
 const API_KEY = getMobileApiKey();
 
+// Asset URLs are absolute per the API docs; resolve any relative path against the API host just in case
+export const resolveAssetUrl = (url?: string | null): string | null => {
+  if (!url) return null;
+  return /^https?:\/\//i.test(url) ? url : `${BASE_URL}${url.startsWith('/') ? '' : '/'}${url}`;
+};
+
 export const apiGet = async <T>(
   path: string,
   params?: Record<string, string | number | boolean | undefined>
