@@ -3,7 +3,7 @@ import 'dotenv/config';
 export default {
   name: "GT Lacrosse",
   slug: "gt-lax-app",
-  version: "1.1.2",
+  version: "1.2.0",
   orientation: "portrait",
   icon: "./assets/images/icon.png",
   scheme: "myapp",
@@ -70,6 +70,8 @@ export default {
       origin: false
     },
     api_key: process.env.API_KEY || '',
+    mobile_api_url: process.env.MOBILE_API_URL || '',
+    mobile_api_key: process.env.MOBILE_API_KEY || '',
     eas: {
       projectId: "5083a26f-f6f1-4fef-a42c-67b97e94727b"
     }

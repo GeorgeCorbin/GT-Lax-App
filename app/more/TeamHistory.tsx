@@ -4,7 +4,7 @@ import Colors from '@/constants/Colors';
 import FitImage from 'react-native-fit-image';
 import AnimatedHeaderLayout from '@/components/AnimatedHeaderLayout';
 import { useEffect, useState } from 'react';
-import axios from 'axios';
+import { fetchAboutMarkdown } from '@/utils/aboutContent';
 
 interface TeamHistoryData {
   name: string;
@@ -18,8 +18,7 @@ const TeamHistory: React.FC = () => {
   useEffect(() => {
     const fetchMarkdownData = async () => {
       try {
-        const response = await axios.get('https://gt-lax-app.web.app/about/TeamHistoryText.md');
-        setMarkdownData(response.data);
+        setMarkdownData(await fetchAboutMarkdown('team-history', 'https://gt-lax-app.web.app/about/TeamHistoryText.md'));
       } catch (error) {
         console.error('Error fetching Team Success data:', error);
       }

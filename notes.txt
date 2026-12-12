@@ -23,3 +23,8 @@ firebase functions:delete sendPushNotification --force
 # Restore later by deploying functions again
 firebase deploy --only functions
 ```
+
+Firebase debt (before Firebase hosting is retired - all three fail gracefully today):
+- context/AppDataProvider.tsx fetches gt-lax-app.web.app/image-config.json (player-photo cropping) - hardcode or serve from /api/v1/config
+- utils/articleUtils.tsx fetches remove_auto_article.json - delete; unpublishing in the website admin replaces it
+- utils/apiMappers.ts DEFAULT_HEADSHOT_URL is a Firebase-hosted image - bundle it in the app

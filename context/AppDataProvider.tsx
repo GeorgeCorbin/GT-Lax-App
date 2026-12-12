@@ -1,15 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import axios from 'axios';
-import Papa from 'papaparse';
-import { XMLParser } from 'fast-xml-parser';
 import * as FileSystem from 'expo-file-system';
-import { Image } from 'react-native';
+import { AppState, Image, StyleSheet, View } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useRouter } from "expo-router";
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { getNotificationApiKey } from '@/utils/config';
 import { 
-  fetchRSSFeed, 
+  fetchLatestArticles, 
   saveArticlesToFile, 
   loadArticlesFromFile, 
   mergeArticles,
@@ -20,52 +17,25 @@ import {
   MergeArticlesResult
 } from '@/utils/articleUtils';
 import localFeatureFlags from '@/local_feature_flags';
-import { getFeatureFlags, getExpoToken, EvaluatedFeatureFlags } from '@/utils/featureFlagService';
+import { getAppConfig, isVersionBelow, AppConfig, AppLinks, DEFAULT_LINKS, EvaluatedFeatureFlags } from '@/utils/featureFlagService';
+import Constants from 'expo-constants';
+import UpdateRequired from '@/components/UpdateRequired';
 import { displayExpoTokenInTerminal } from '@/utils/devTokenDisplay';
-
-export interface ShopItem {
-  id: string;
-  title: string;
-  Price: number;
-  imageUrl: string;
-  contentUrl: string;
-  colors: string[];
-  sizes: string[];
-}
-
-type Game = {
-  title: string;
-  link: string;
-  description: string;
-  category: string;
-  pubDate: string;
-  opponent: string | null;
-  score: string | null;
-};
-
-type CareerStats = {
-  headers: string[];
-  rows: string[][];
-} | null;
-
-type Player = {
-  id: number;
-  playerName: string;
-  position: string;
-  number: number;
-  year: string;
-  imageUrl: string;
-  height: string | null;
-  weight: string | null;
-  hometown: string | null;
-  state: string | null;
-  highSchool: string | null;
-  achievements: string[];
-  careerStats: CareerStats;
-};
+import { apiGet } from '@/utils/apiClient';
+import {
+  ApiGame,
+  ApiPlayer,
+  Game,
+  Player,
+  Ranking,
+  mapApiGame,
+  mapApiPlayer,
+} from '@/utils/apiMappers';
 
 type Article = {
   id: number;
+  slug?: string;
+  content?: string;
   title: string;
   date: string;
   imageUrl: string;
@@ -98,7 +68,6 @@ type ImageConfig = {
 };
 
 type AppDataContextType = {
-  shopItems: ShopItem[];
   schedule: Game[];
   roster: Player[];
   articles: Article[];
@@ -106,16 +75,16 @@ type AppDataContextType = {
   fetchScheduleForSeason: (season: string) => Promise<void>;
   fetchArticles: (forceRefresh?: boolean) => Promise<void>;
   fetchRoster?: () => Promise<void>;
-  rankings: any[];
+  rankings: Ranking[];
   loadingRankings: boolean;
   imageConfig: ImageConfig | null;
   featureFlags: EvaluatedFeatureFlags;
   loadingFeatureFlags: boolean;
   refreshFeatureFlags: () => Promise<void>;
+  links: AppLinks;
 };
 
 const AppDataContext = createContext<AppDataContextType>({
-  shopItems: [],
   schedule: [],
   roster: [],
   articles: [],
@@ -129,6 +98,7 @@ const AppDataContext = createContext<AppDataContextType>({
   featureFlags: {},
   loadingFeatureFlags: true,
   refreshFeatureFlags: async () => {},
+  links: DEFAULT_LINKS,
 });
 
 const getLocalImageUri = async (url: string) => {
@@ -145,133 +115,20 @@ const getLocalImageUri = async (url: string) => {
   return localUri;
 };
 
-const sendNotificationToAllUsers = async (title: string, body: string) => {
-  try {
-    const apiKey = getNotificationApiKey();
-    const response = await axios.post(
-      "https://us-central1-gt-lax-app.cloudfunctions.net/sendPushNotification",
-      { title, body, data: { screen: "Schedule" } },
-      { 
-        headers: { 
-          "Content-Type": "application/json",
-          "X-API-Key": apiKey 
-        } 
-      }
-    );
-    console.log("Notification sent successfully:", response.data);
-  } catch (error) {
-    console.error("Error sending notification:", error);
-  }
-};
-
-let lastUsedRemoteTitleIndex = -1;
-const fetchRemoteNotificationTitles = async (): Promise<string[] | null> => {
-  try {
-    const resp = await axios.get("https://gt-lax-app.web.app/auto_notification_titles.json");
-    const data = resp.data;
-    if (Array.isArray(data) && data.every((t) => typeof t === "string")) {
-      return data as string[];
-    }
-    return null;
-  } catch (_) {
-    return null;
-  }
-};
-
-const sendArticleNotification = async (newArticlesCount: number, articleTitles: string[] = []) => {
-  try {
-    const featureFlagsResponse = await axios.get("https://gt-lax-app.web.app/feature_flags.json");
-    const featureFlags = featureFlagsResponse.data;
-    
-    if (!featureFlags?.automatic_article_notifications?.enabled) {
-      console.log("Automatic article notifications feature is disabled, skipping notification");
-      return;
-    }
-    
-    if (newArticlesCount <= 0) {
-      console.log("No new articles to notify about, skipping notification");
-      return;
-    }
-    
-    console.log(`Sending notification for ${newArticlesCount} new articles with titles:`, articleTitles);
-
-    const remoteTitles = await fetchRemoteNotificationTitles();
-    const titles = remoteTitles && remoteTitles.length > 0 ? remoteTitles : [];
-
-    let title: string;
-    if (titles.length > 0) {
-      let idx: number;
-      do {
-        idx = Math.floor(Math.random() * titles.length);
-      } while (idx === lastUsedRemoteTitleIndex && titles.length > 1);
-      lastUsedRemoteTitleIndex = idx;
-      title = titles[idx];
-    } else {
-      title = "GT Lacrosse Update";
-    }
-
-    let body = "";
-    if (articleTitles && Array.isArray(articleTitles) && articleTitles.length > 0) {
-      if (newArticlesCount === 1) {
-        body = `New article: "${articleTitles[0]}"`;
-      } else if (newArticlesCount === 2) {
-        body = `New articles: "${articleTitles[0]}" and "${articleTitles[1]}"`;
-      } else {
-        const remaining = newArticlesCount - 2;
-        body = `New articles: "${articleTitles[0]}", "${articleTitles[1]}" and ${remaining} more`;
-      }
-    } else {
-      body = newArticlesCount === 1
-        ? "Check out the latest news from the Yellow Jackets!"
-        : `Check out ${newArticlesCount} new articles from the Yellow Jackets!`;
-    }
-
-    const notificationEndpoint = "https://us-central1-gt-lax-app.cloudfunctions.net/sendPushNotification";
-
-    const apiKey = getNotificationApiKey();
-    const response = await axios.post(
-      notificationEndpoint,
-      { title, body },
-      { 
-        headers: { 
-          "Content-Type": "application/json",
-          "X-API-Key": apiKey 
-        },
-        timeout: 10000 // 10 second timeout
-      }
-    );
-    
-    console.log("Article notification sent successfully:", response.data);
-    return response.data;
-  } catch (error: any) {
-    // More detailed error logging
-    if (error.response) {
-      // The request was made and the server responded with a status code outside of 2xx range
-      console.error("Error sending article notification - server response:", {
-        status: error.response.status,
-        data: error.response.data,
-      });
-    } else if (error.request) {
-      // The request was made but no response was received
-      console.error("Error sending article notification - no response received:", error.request);
-    } else {
-      // Something happened in setting up the request
-      console.error("Error sending article notification - request setup error:", error.message);
-    }
-    return null;
-  }
-};
+// Push notifications are no longer sent from the app. Each device used to compare its cached
+// articles and notify every user itself; sending will move to the website (server-side).
 
 export const AppDataProvider = ({ children }: { children: React.ReactNode }) => {
-  const [shopItems, setShopItems] = useState<ShopItem[]>([]);
   const [schedule, setSchedule] = useState<Game[]>([]);
   const [roster, setRoster] = useState<Player[]>([]);
   const [articles, setArticles] = useState<Article[]>([]);
   const [loading, setLoading] = useState(true);
-  const [rankings, setRankings] = useState([]);
+  const [rankings, setRankings] = useState<Ranking[]>([]);
   const [loadingRankings, setLoadingRankings] = useState(true);
   const [imageConfig, setImageConfig] = useState<ImageConfig | null>(null);
   const [featureFlags, setFeatureFlags] = useState<EvaluatedFeatureFlags>({});
+  const [minimumVersion, setMinimumVersion] = useState<string | null>(null);
+  const [links, setLinks] = useState<AppLinks>(DEFAULT_LINKS);
   const [loadingFeatureFlags, setLoadingFeatureFlags] = useState(true);
 
   const router = useRouter();
@@ -296,37 +153,29 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
     }
   }, []);
 
+  const applyConfig = useCallback((config: AppConfig) => {
+    setFeatureFlags(config.flags);
+    setMinimumVersion(config.minimumVersion);
+    setLinks(config.links);
+  }, []);
+
   const refreshFeatureFlags = useCallback(async () => {
     setLoadingFeatureFlags(true);
     try {
       await displayExpoTokenInTerminal();
-      const flags = await getFeatureFlags(true);
-      setFeatureFlags(flags);
+      applyConfig(await getAppConfig(true));
     } catch (error) {
       console.error('Error fetching feature flags:', error);
     } finally {
       setLoadingFeatureFlags(false);
     }
-  }, []);
+  }, [applyConfig]);
 
   const fetchScheduleForSeason = async (season: string) => {
     setLoading(true);
     try {
-      const rssURL = `https://www.gtlacrosse.com/sports/mlax/${season}/schedule?print=rss`;
-      const scheduleResponse = await axios.get(rssURL);
-      const parser = new XMLParser({ ignoreAttributes: false });
-      const feed = parser.parse(scheduleResponse.data);
-      const items = feed.rss.channel.item;
-      const allGames = items.map((item: any) => ({
-        title: item.title,
-        link: item.link,
-        description: item.description,
-        category: item.category,
-        pubDate: item.pubDate,
-        opponent: item["ps:opponent"] || null,
-        score: item["ps:score"] || null,
-      }));
-      setSchedule(allGames);
+      const { data } = await apiGet<ApiGame[]>('/schedule', { season });
+      setSchedule(data.map(mapApiGame));
     } catch (err) {
       console.error('Error fetching schedule:', err);
       setSchedule([]);
@@ -353,7 +202,7 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
       
       if (forceRefresh) {
         // Fetch fresh data from RSS feed
-        const newArticles = await fetchRSSFeed(removeAutoArticles);
+        const newArticles = await fetchLatestArticles(removeAutoArticles);
         const existingArticles = await loadArticlesFromFile();
         const mergeResult = mergeArticles(existingArticles, newArticles, removeAutoArticles);
         
@@ -361,12 +210,6 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
           // Debug date sorting before saving
           console.log('Debug dates (after merge):');
           debugArticleDates(mergeResult.mergedArticles);
-        }
-        // Send notification if new articles were found
-        if (mergeResult.newArticlesFound.length > 0) {
-          console.log(`Found ${mergeResult.newArticlesFound.length} new articles, sending notification`);
-          const articleTitles = mergeResult.newArticlesFound.map(article => article.title);
-          await sendArticleNotification(mergeResult.newArticlesFound.length, articleTitles);
         }
         
         await saveArticlesToFile(mergeResult.mergedArticles);
@@ -385,7 +228,7 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
           setArticles(localArticles);
           
           // Fetch new articles in the background
-          const newArticles = await fetchRSSFeed(removeAutoArticles);
+          const newArticles = await fetchLatestArticles(removeAutoArticles);
           const mergeResult = mergeArticles(localArticles, newArticles, removeAutoArticles);
           
           if (localFeatureFlags.disable_article_logs.enabled) {
@@ -394,18 +237,12 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
             debugArticleDates(mergeResult.mergedArticles);
           }
           
-          // Send notification if new articles were found
-          if (mergeResult.newArticlesFound.length > 0) {
-            console.log(`Found ${mergeResult.newArticlesFound.length} new articles, sending notification`);
-            const articleTitles = mergeResult.newArticlesFound.map(article => article.title);
-            await sendArticleNotification(mergeResult.newArticlesFound.length, articleTitles);
-          }
           
           await saveArticlesToFile(mergeResult.mergedArticles);
           setArticles(mergeResult.mergedArticles);
         } else {
           // If no local data, fetch from RSS
-          const newArticles = await fetchRSSFeed(removeAutoArticles);
+          const newArticles = await fetchLatestArticles(removeAutoArticles);
           
           if (localFeatureFlags.disable_article_logs.enabled) {
             // Debug date sorting for new articles
@@ -426,40 +263,17 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
 
   const fetchRoster = useCallback(async () => {
     try {
-      const [jsonResp, csvResp] = await Promise.all([
-        fetch('https://gt-lax-app.web.app/players.json'),
-        fetch('https://gt-lax-app.web.app/players/theroster.csv'),
-      ]);
-      const jsonData = await jsonResp.json();
-      const csvText = await csvResp.text();
-      const parsedCSV = Papa.parse(csvText, { header: true }).data;
-  
-      const jsonMap = new Map<string, any>(jsonData.map((p: any) => [p.playerName, p]));
+      const { data } = await apiGet<ApiPlayer[]>('/roster');
+      // Only players with a jersey number are listed
+      const basePlayers = data.filter((p) => p.number !== null && p.number !== undefined).map(mapApiPlayer);
+
       const combinedRoster = await Promise.all(
-        parsedCSV.map(async (player: any) => {
-          const j = jsonMap.get(player['Name']);
-          const imageUrl = j?.imageUrl || 'https://gt-lax-app.web.app/players/images/headshot_default.png';
-          const localImageUrl = await getLocalImageUri(imageUrl);
-          return {
-            id: Number(player['#']),
-            playerName: player['Name'],
-            position: player['Pos'],
-            number: Number(player['#']),
-            year: player['year']
-              ? player['year'].charAt(0).toUpperCase() + player['year'].slice(1).toLowerCase()
-              : '',
-            imageUrl: localImageUrl,
-            height: j?.height || null,
-            weight: j?.weight || null,
-            hometown: j?.hometown || null,
-            state: j?.state || null,
-            highSchool: j?.highSchool || null,
-            achievements: j?.achievements || [],
-            careerStats: j?.careerStats || null,
-          };
-        })
+        basePlayers.map(async (player) => ({
+          ...player,
+          imageUrl: await getLocalImageUri(player.imageUrl).catch(() => player.imageUrl),
+        }))
       );
-  
+
       setRoster(combinedRoster);
 
       // Prefetch all images in the background
@@ -480,23 +294,14 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
       }
     };
 
+    // Rankings are paused: nothing maintains them on the server, so none are fetched or shown.
     const fetchRankings = async () => {
-      try {
-        const response = await axios.get('https://gt-lax-app.web.app/current_rankings.json');
-        setRankings(response.data);
-      } catch (error) {
-        console.error('Error fetching rankings:', error);
-      } finally {
-        setLoadingRankings(false);
-      }
+      setRankings([]);
+      setLoadingRankings(false);
     };
 
     const fetchAllData = async () => {
       try {
-        // --- Fetch Shop Items
-        const shopResponse = await axios.get('https://gt-lax-app.web.app/shops.json');
-        setShopItems(shopResponse.data);
-
         // --- Fetch Roster
         await fetchRoster();
         
@@ -553,9 +358,21 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
     refreshFeatureFlags();
   }, [refreshFeatureFlags]);
 
+  // Settings are fetched on every launch. When the app comes back to the foreground they are
+  // re-checked, but only fetched again once the five-minute cache has expired.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') getAppConfig().then(applyConfig).catch(() => {});
+    });
+    return () => sub.remove();
+  }, [applyConfig]);
+
+  // Set in Admin > Mobile App on the website; older versions must update first. Shown on top of
+  // the app rather than instead of it, so navigation (notification taps, redirects) stays mounted.
+  const updateRequired = isVersionBelow(Constants.expoConfig?.version, minimumVersion);
+
   return (
     <AppDataContext.Provider value={{
-      shopItems,
       schedule,
       roster,
       articles,
@@ -569,8 +386,14 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
       featureFlags,
       loadingFeatureFlags,
       refreshFeatureFlags,
+      links,
     }}>
       {children}
+      {updateRequired && (
+        <View style={StyleSheet.absoluteFill}>
+          <UpdateRequired />
+        </View>
+      )}
     </AppDataContext.Provider>
   );
 };

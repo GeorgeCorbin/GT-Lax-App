@@ -2,14 +2,15 @@
   "name": "gt-lax-app",
   "main": "expo-router/entry",
   "license": "0BSD",
-  "version": "1.0.8",
+  "version": "1.2.0",
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
     "test": "jest --watchAll",
-    "scrape-roster": "node scripts/scrape-roster.js"
+    "scrape-roster": "node scripts/scrape-roster.js",
+    "postinstall": "patch-package"
   },
   "jest": {
     "preset": "jest-expo"
@@ -97,6 +98,8 @@
   },
   "overrides": {
     "@babel/helpers": "7.28.4",
+    "@react-native/virtualized-lists": "0.76.9",
+    "react-native": "0.76.9",
     "@babel/runtime": "7.28.4",
     "@babel/plugin-transform-modules-systemjs": "7.29.4",
     "@isaacs/brace-expansion": "5.0.1",

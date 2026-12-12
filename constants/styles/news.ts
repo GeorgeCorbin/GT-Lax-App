@@ -2,11 +2,16 @@ import { StyleSheet } from 'react-native';
 import Colors from "../Colors";
 import { shadow } from 'react-native-paper';
 
+const CONTAINER_PADDING_HORIZONTAL = 10;
+const CARD_MARGIN_HORIZONTAL = 8;
+/** Total horizontal space between the screen edges and a news card, both sides combined. */
+export const NEWS_CARD_HORIZONTAL_INSET = 2 * (CONTAINER_PADDING_HORIZONTAL + CARD_MARGIN_HORIZONTAL);
+
 export default StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,
-    paddingHorizontal: 10,
+    paddingHorizontal: CONTAINER_PADDING_HORIZONTAL,
   },
   header: {
     fontSize: 48,
@@ -23,7 +28,7 @@ export default StyleSheet.create({
   card: {
     backgroundColor: Colors.techGold,
     borderRadius: 10,
-    marginHorizontal: 8,
+    marginHorizontal: CARD_MARGIN_HORIZONTAL,
     marginBottom: 20,
     // overflow: 'hidden',
 
@@ -36,9 +41,8 @@ export default StyleSheet.create({
     shadowOpacity: 0.5,
     shadowRadius: 4,
   },
+  // Card image frame. Width and height are set at render time from the screen width (16:9).
   image: {
-    width: '100%',
-    height: 200,
     borderTopLeftRadius: 10,
     borderTopRightRadius: 10,
   },
@@ -72,9 +76,9 @@ export default StyleSheet.create({
     textShadowColor: Colors.grayMatter,
 
   },
+  // Detail image frame. Height comes from the image's aspect ratio at render time.
   detailImage: {
     width: '100%',
-    height: 250,
     borderRadius: 5,
     marginBottom: 15,
   },

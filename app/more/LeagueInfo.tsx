@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import Markdown from 'react-native-markdown-display';
 import AnimatedHeaderLayout from '@/components/AnimatedHeaderLayout';
 import { useEffect, useState } from 'react';
-import axios from 'axios';
+import { fetchAboutMarkdown } from '@/utils/aboutContent';
 
 
 const LeagueInfo = () => {
@@ -12,8 +12,7 @@ const LeagueInfo = () => {
   useEffect(() => {
     const fetchMarkdownData = async () => {
       try {
-        const response = await axios.get('https://gt-lax-app.web.app/about/LeagueInfoText.md');
-        setMarkdownData(response.data);
+        setMarkdownData(await fetchAboutMarkdown('league-info', 'https://gt-lax-app.web.app/about/LeagueInfoText.md'));
       } catch (error) {
         console.error('Error fetching Team Success data:', error);
       }

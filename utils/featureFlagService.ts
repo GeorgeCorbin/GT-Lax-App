@@ -1,19 +1,6 @@
-import axios from 'axios';
+import { apiGet } from '@/utils/apiClient';
 import * as Notifications from 'expo-notifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-
-export interface RemoteFeatureFlag {
-  enabled: boolean;
-  global_enabled: boolean;
-  allowed_tokens: string[];
-  description: string;
-  last_updated: string;
-  updated_by: string;
-}
-
-export interface RemoteFeatureFlags {
-  [key: string]: RemoteFeatureFlag;
-}
 
 export interface EvaluatedFeatureFlag {
   enabled: boolean;
@@ -25,13 +12,12 @@ export interface EvaluatedFeatureFlags {
   [key: string]: EvaluatedFeatureFlag;
 }
 
-const FEATURE_FLAGS_URL = 'https://gt-lax-app.web.app/feature_flags.json';
 const EXPO_TOKEN_STORAGE_KEY = '@expo_push_token';
-const FEATURE_FLAGS_CACHE_KEY = '@feature_flags_cache';
+const FEATURE_FLAGS_CACHE_KEY = '@app_config_cache';
 const CACHE_DURATION = 5 * 60 * 1000;
 
 let cachedToken: string | null = null;
-let cachedFlags: { flags: EvaluatedFeatureFlags; timestamp: number } | null = null;
+let cachedConfig: { config: AppConfig; timestamp: number } | null = null;
 
 export const getExpoToken = async (): Promise<string | null> => {
   if (cachedToken) {
@@ -80,102 +66,96 @@ export const getExpoToken = async (): Promise<string | null> => {
   }
 };
 
-export const fetchRemoteFeatureFlags = async (): Promise<RemoteFeatureFlags | null> => {
-  try {
-    const response = await axios.get(FEATURE_FLAGS_URL, {
-      headers: {
-        'Cache-Control': 'no-cache',
-      },
-    });
-    return response.data;
-  } catch (error) {
-    console.error('Error fetching remote feature flags:', error);
-    return null;
-  }
+// App settings come from the website (Admin > Mobile App), served by GET /api/v1/config.
+// Flags are global: every install gets the same values.
+type ApiConfig = { flags: Record<string, boolean>; minimumVersion: string | null; links?: Record<string, string> };
+
+/** More tab links, by key. An empty string hides the row. */
+export type AppLinks = Record<string, string>;
+
+export type AppConfig = { flags: EvaluatedFeatureFlags; minimumVersion: string | null; links: AppLinks };
+
+// Shown until the website has been reached once (matches the website's defaults)
+export const DEFAULT_LINKS: AppLinks = {
+  website: 'https://www.gtlacrosse.com/',
+  instagram: 'https://www.instagram.com/gtlacrosse/',
+  twitter: 'https://twitter.com/GaTechLAX',
+  youtube: 'https://www.youtube.com/@GTmenslacrosse',
+  facebook: 'https://www.facebook.com/GeorgiaTechMensLacrosse/',
+  teamEmail: 'gtmenslacrosse@gmail.com',
+  developerEmail: 'george.software.llc@gmail.com',
 };
 
-export const evaluateFeatureFlag = (
-  flag: RemoteFeatureFlag,
-  userToken: string | null
-): boolean => {
-  if (flag.global_enabled) {
-    return true;
-  }
-
-  if (userToken && flag.allowed_tokens.includes(userToken)) {
-    return flag.enabled;
-  }
-
-  return flag.enabled && flag.global_enabled;
+// Used when the website cannot be reached and nothing is cached. The Game Information
+// page stays off so the app shows its Maintenance message rather than an empty page.
+const DEFAULT_FLAGS: Record<string, boolean> = {
+  game_information: false,
+  game_info_field_name: true,
+  game_info_image: true,
+  game_info_location: true,
+  game_info_weather: true,
+  game_info_streaming: true,
+  student_officers: true,
 };
 
-export const getFeatureFlags = async (forceRefresh: boolean = false): Promise<EvaluatedFeatureFlags> => {
-  if (!forceRefresh && cachedFlags) {
-    const now = Date.now();
-    if (now - cachedFlags.timestamp < CACHE_DURATION) {
-      return cachedFlags.flags;
-    }
+const toEvaluated = (flags: Record<string, boolean>): EvaluatedFeatureFlags =>
+  Object.fromEntries(Object.entries(flags).map(([key, enabled]) => [key, { enabled: !!enabled, description: '', last_updated: '' }]));
+
+export const DEFAULT_APP_CONFIG: AppConfig = { flags: toEvaluated(DEFAULT_FLAGS), minimumVersion: null, links: DEFAULT_LINKS };
+
+export const getAppConfig = async (forceRefresh: boolean = false): Promise<AppConfig> => {
+  if (!forceRefresh && cachedConfig && Date.now() - cachedConfig.timestamp < CACHE_DURATION) {
+    return cachedConfig.config;
+  }
+
+  let stored: { config: AppConfig; timestamp: number } | null = null;
+  try {
+    const raw = await AsyncStorage.getItem(FEATURE_FLAGS_CACHE_KEY);
+    stored = raw ? JSON.parse(raw) : null;
+    if (stored && !stored.config?.links) stored = null; // cache written by an older app version
+  } catch (error) {
+    console.error('Error reading cached app config:', error);
+  }
+  if (!forceRefresh && stored && Date.now() - stored.timestamp < CACHE_DURATION) {
+    cachedConfig = stored;
+    return stored.config;
   }
 
   try {
-    const cachedData = await AsyncStorage.getItem(FEATURE_FLAGS_CACHE_KEY);
-    if (!forceRefresh && cachedData) {
-      const parsed = JSON.parse(cachedData);
-      const now = Date.now();
-      if (now - parsed.timestamp < CACHE_DURATION) {
-        cachedFlags = parsed;
-        return parsed.flags;
-      }
-    }
-  } catch (error) {
-    console.error('Error reading cached feature flags:', error);
-  }
-
-  const remoteFlags = await fetchRemoteFeatureFlags();
-  const userToken = await getExpoToken();
-
-  const defaultFlags: EvaluatedFeatureFlags = {
-    game_information: { enabled: true, description: 'Master toggle for game information', last_updated: '2026-01-20' },
-    game_info_field_name: { enabled: true, description: 'Show field name', last_updated: '2026-01-20' },
-    game_info_image: { enabled: true, description: 'Show field image', last_updated: '2026-01-20' },
-    game_info_location: { enabled: true, description: 'Show location', last_updated: '2026-01-20' },
-    game_info_weather: { enabled: true, description: 'Show weather', last_updated: '2026-01-20' },
-    game_info_streaming: { enabled: true, description: 'Show streaming info', last_updated: '2026-01-20' },
-  };
-
-  if (!remoteFlags) {
-    console.log('Using default feature flags (remote fetch failed)');
-    return defaultFlags;
-  }
-
-  const evaluatedFlags: EvaluatedFeatureFlags = {};
-
-  for (const [key, flag] of Object.entries(remoteFlags)) {
-    evaluatedFlags[key] = {
-      enabled: evaluateFeatureFlag(flag, userToken),
-      description: flag.description,
-      last_updated: flag.last_updated,
+    const { data } = await apiGet<ApiConfig>('/config');
+    const config: AppConfig = {
+      flags: toEvaluated({ ...DEFAULT_FLAGS, ...(data?.flags ?? {}) }),
+      minimumVersion: data?.minimumVersion || null,
+      links: { ...DEFAULT_LINKS, ...(data?.links ?? {}) },
     };
-  }
-
-  const cacheData = {
-    flags: evaluatedFlags,
-    timestamp: Date.now(),
-  };
-
-  cachedFlags = cacheData;
-
-  try {
-    await AsyncStorage.setItem(FEATURE_FLAGS_CACHE_KEY, JSON.stringify(cacheData));
+    cachedConfig = { config, timestamp: Date.now() };
+    await AsyncStorage.setItem(FEATURE_FLAGS_CACHE_KEY, JSON.stringify(cachedConfig)).catch(() => {});
+    return config;
   } catch (error) {
-    console.error('Error caching feature flags:', error);
+    console.error('Error fetching app config:', error);
+    // Keep the last known settings rather than switching features back to defaults
+    return stored?.config ?? cachedConfig?.config ?? DEFAULT_APP_CONFIG;
   }
+};
 
-  return evaluatedFlags;
+export const getFeatureFlags = async (forceRefresh: boolean = false): Promise<EvaluatedFeatureFlags> =>
+  (await getAppConfig(forceRefresh)).flags;
+
+/** True when `current` (e.g. "1.1.4") is older than `minimum` (e.g. "1.1.5"). Unparseable values never block. */
+export const isVersionBelow = (current: string | null | undefined, minimum: string | null | undefined): boolean => {
+  const parse = (v: string | null | undefined) => (v && /^\d+(\.\d+){0,2}$/.test(v.trim()) ? v.trim().split('.').map(Number) : null);
+  const c = parse(current);
+  const m = parse(minimum);
+  if (!c || !m) return false;
+  for (let i = 0; i < 3; i++) {
+    const diff = (c[i] ?? 0) - (m[i] ?? 0);
+    if (diff !== 0) return diff < 0;
+  }
+  return false;
 };
 
 export const clearFeatureFlagsCache = async (): Promise<void> => {
-  cachedFlags = null;
+  cachedConfig = null;
   try {
     await AsyncStorage.removeItem(FEATURE_FLAGS_CACHE_KEY);
   } catch (error) {

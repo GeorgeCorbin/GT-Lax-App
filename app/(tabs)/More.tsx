@@ -1,14 +1,47 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, Linking } from 'react-native';
+import { View, Text, TouchableOpacity, Linking, Alert } from 'react-native';
 import styles from '../../constants/styles/more';
 import AnimatedHeaderLayout from '@/components/AnimatedHeaderLayout';
 import appJson from '../../app.json';
 import Icon from 'react-native-vector-icons/Ionicons';
 import { Link } from 'expo-router';
+import { useAppData } from '@/context/AppDataProvider';
 
 const { version } = appJson.expo;
 
+// Social Media and Contact rows; the addresses are edited on the website (Admin > Mobile App)
+const SOCIAL_ROWS = [
+  { key: 'website', label: 'Visit our Website' },
+  { key: 'instagram', label: 'Visit us on Instagram' },
+  { key: 'twitter', label: 'Visit us on Twitter' },
+  { key: 'youtube', label: 'Visit us on YouTube' },
+  { key: 'facebook', label: 'Visit us on Facebook' },
+];
+const CONTACT_ROWS = [
+  { key: 'teamEmail', label: 'Contact Team' },
+  { key: 'developerEmail', label: 'Contact the Developer' },
+];
+
 const MoreScreen = () => {
+  const { links, featureFlags } = useAppData();
+  // Hidden only when the website turns it off; shown while settings are still loading
+  const showStudentOfficers = featureFlags.student_officers?.enabled !== false;
+
+  const linkRow = ({ key, label }: { key: string; label: string }, email = false) =>
+    links[key] ? (
+      <TouchableOpacity
+        key={key}
+        style={styles.row}
+        onPress={() =>
+          Linking.openURL(email ? `mailto:${links[key]}` : links[key]).catch(() =>
+            Alert.alert('Could not open link', email ? `Email us at ${links[key]}` : links[key])
+          )
+        }>
+        <Text style={styles.rowText}>{label}</Text>
+        <Icon name="chevron-forward" style={styles.arrowIcon} />
+      </TouchableOpacity>
+    ) : null;
+
   return (
     <AnimatedHeaderLayout headerText="" backgroundColor={styles.container.backgroundColor}>
 
@@ -44,14 +77,16 @@ const MoreScreen = () => {
       {/* Front Office Section */}
       <View style={styles.section}>
         <Text style={styles.sectionHeader}>Front Office</Text>
-        <View style={styles.row}>
-          <Link href="/more/StudentBoard" style={styles.rowText}>
-            Student Officers
-          </Link>
-          <Link href="/more/StudentBoard" style={styles.rowArrow}>
-            <Icon name="chevron-forward" style={styles.arrowIcon} />
-          </Link>
-        </View>
+        {showStudentOfficers && (
+          <View style={styles.row}>
+            <Link href="/more/StudentBoard" style={styles.rowText}>
+              Student Officers
+            </Link>
+            <Link href="/more/StudentBoard" style={styles.rowArrow}>
+              <Icon name="chevron-forward" style={styles.arrowIcon} />
+            </Link>
+          </View>
+        )}
         <View style={styles.row}>
           <Link href="/more/CoachingStaff" style={styles.rowText}>
             Coaching Staff
@@ -63,56 +98,20 @@ const MoreScreen = () => {
       </View>
 
       {/* Social Media Section */}
-      <View style={styles.section}>
-        <Text style={styles.sectionHeader}>Social Media</Text>
-        <TouchableOpacity
-          style={styles.row}
-          onPress={() => Linking.openURL('https://www.gtlacrosse.com/')}>
-          <Text style={styles.rowText}>Visit our Website</Text>
-          <Icon name="chevron-forward" style={styles.arrowIcon} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.row}
-          onPress={() => Linking.openURL('https://www.instagram.com/gtlacrosse/')}>
-          <Text style={styles.rowText}>Visit us on Instagram</Text>
-          <Icon name="chevron-forward" style={styles.arrowIcon} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.row}
-          onPress={() => Linking.openURL('https://twitter.com/GaTechLAX')}>
-          <Text style={styles.rowText}>Visit us on Twitter</Text>
-          <Icon name="chevron-forward" style={styles.arrowIcon} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.row}
-          onPress={() => Linking.openURL('https://www.youtube.com/@GTmenslacrosse')}>
-          <Text style={styles.rowText}>Visit us on YouTube</Text>
-          <Icon name="chevron-forward" style={styles.arrowIcon} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.row}
-          onPress={() => Linking.openURL('https://www.facebook.com/GeorgiaTechMensLacrosse/')}>
-          <Text style={styles.rowText}>Visit us on Facebook</Text>
-          <Icon name="chevron-forward" style={styles.arrowIcon} />
-        </TouchableOpacity>
-      </View>
+      {SOCIAL_ROWS.some((r) => links[r.key]) && (
+        <View style={styles.section}>
+          <Text style={styles.sectionHeader}>Social Media</Text>
+          {SOCIAL_ROWS.map((r) => linkRow(r))}
+        </View>
+      )}
 
       {/* Contact Section */}
-      <View style={styles.section}>
-        <Text style={styles.sectionHeader}>Contact</Text>
-        <TouchableOpacity
-          style={styles.row}
-          onPress={() => Linking.openURL('mailto:gtmenslacrosse@gmail.com')}>
-          <Text style={styles.rowText}>Contact Team</Text>
-          <Icon name="chevron-forward" style={styles.arrowIcon} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.row}
-          onPress={() => Linking.openURL('mailto:george.software.llc@gmail.com')}>
-          <Text style={styles.rowText}>Contact the Developer</Text>
-          <Icon name="chevron-forward" style={styles.arrowIcon} />
-        </TouchableOpacity>
-      </View>
+      {CONTACT_ROWS.some((r) => links[r.key]) && (
+        <View style={styles.section}>
+          <Text style={styles.sectionHeader}>Contact</Text>
+          {CONTACT_ROWS.map((r) => linkRow(r, true))}
+        </View>
+      )}
 
       {/* Fine Print */}
       <View style={styles.finePrintContainer}>

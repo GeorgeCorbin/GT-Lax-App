@@ -3,6 +3,7 @@ import { Text, View, ScrollView, StyleSheet } from 'react-native';
 import { Image } from 'expo-image';
 import Colors from '@/constants/Colors';
 import { useAppData } from '@/context/AppDataProvider';
+import DefaultHeadshot, { isDefaultHeadshot } from '@/components/DefaultHeadshot';
 
 type CareerStats = {
   headers: string[];
@@ -36,15 +37,13 @@ const PlayerBio = ({ selectedPlayer }: { selectedPlayer: Player | null }) => {
     );
   }
 
-  const isDefaultImage = selectedPlayer.imageUrl.includes('headshot_default.jpg');
-  const contentPosition = imageConfig
-    ? (isDefaultImage ? imageConfig.playerProfile.default : imageConfig.playerProfile.player)
-    : (isDefaultImage ? { top: '50%', left: '50%' } : { top: '20%', left: '50%' });
+  const isDefaultImage = isDefaultHeadshot(selectedPlayer.imageUrl);
+  const contentPosition = imageConfig ? imageConfig.playerProfile.player : { top: '20%', left: '50%' };
 
   const getFullPosition = (pos: string) => {
     if (pos === 'D' || pos === 'LSM') return 'Defense';
     if (pos === 'A') return 'Attack';
-    if (pos === 'M') return 'Midfield';
+    if (pos === 'M' || pos === 'SSDM' || pos === 'SSMD') return 'Midfield';
     if (pos === 'G' || pos === 'Goalies') return 'Goalie';
     if (pos === 'FO' || pos === 'Face-Off') return 'Face-Off';
     return pos;
@@ -95,12 +94,16 @@ const PlayerBio = ({ selectedPlayer }: { selectedPlayer: Player | null }) => {
   return (
     <View style={styles.container}>
       <View style={styles.imageContainer}>
-        <Image 
-          source={{ uri: selectedPlayer.imageUrl }} 
-          style={styles.playerImage}
-          contentFit="cover"
-          contentPosition={contentPosition}
-        />
+        {isDefaultImage ? (
+          <DefaultHeadshot uri={selectedPlayer.imageUrl} logoWidth={180} />
+        ) : (
+          <Image
+            source={{ uri: selectedPlayer.imageUrl }}
+            style={styles.playerImage}
+            contentFit="cover"
+            contentPosition={contentPosition}
+          />
+        )}
       </View>
       
       <Text style={styles.playerName}>{selectedPlayer.playerName}</Text>

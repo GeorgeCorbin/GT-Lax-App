@@ -6,6 +6,8 @@ import { Image } from 'expo-image';
 import Colors from '@/constants/Colors';
 import { useAppData } from '@/context/AppDataProvider';
 import AnimatedHeaderLayout from '@/components/AnimatedHeaderLayout';
+import { apiGet } from '@/utils/apiClient';
+import { ApiPlayer, mapCareerStats } from '@/utils/apiMappers';
 
 const blurhash =
   '|rF?hV%2WCj[ayj[a|j[az_NaeWBj@ayfRayfQfQM{M|azj[azf6fQfQfQIpWXofj[ayj[j[fQayWCoeoeaya}j[ayfQa{oLj?j[WVj[ayayj[fQoff7azayj[ayj[j[ayofayayayj[fQj[ayayj[ayfjj[j[ayjuayj[';
@@ -44,6 +46,12 @@ export default function PlayerSlugScreen() {
       
       // Try multiple matching strategies
       let foundPlayer = null;
+      
+      // Strategy 0: Exact match on the API slug
+      foundPlayer = roster.find(p => p.slug?.toLowerCase() === playerSlug.toLowerCase());
+      if (foundPlayer) {
+        return foundPlayer;
+      }
       
       // Strategy 1: Direct match on playerName
       foundPlayer = roster.find(p => 
@@ -115,6 +123,27 @@ export default function PlayerSlugScreen() {
     setLoading(false);
     
   }, [playerSlug, roster]);
+
+  // Career stats are not part of /roster, so load them from /players/{slug}
+  useEffect(() => {
+    if (!player?.slug || player.careerStats) return;
+    let cancelled = false;
+    apiGet<ApiPlayer>(`/players/${player.slug}`)
+      .then(({ data }) => {
+        if (cancelled) return;
+        setPlayer((prev: any) =>
+          prev && {
+            ...prev,
+            careerStats: mapCareerStats(data.careerStats),
+            achievements: prev.achievements?.length ? prev.achievements : data.achievements ?? [],
+          }
+        );
+      })
+      .catch((error) => console.warn('Error fetching player career stats:', error));
+    return () => {
+      cancelled = true;
+    };
+  }, [player?.slug]);
   
   if (loading) {
     return (
