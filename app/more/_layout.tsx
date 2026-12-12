@@ -6,7 +6,7 @@ import React from 'react';
 export default function MoreLayout() {
   return (
       <>
-        <StatusBar barStyle="dark-content" backgroundColor={Colors.background} />
+        <StatusBar barStyle="dark-content" />
         {/* Container with top padding for space buffer */}
         <View style={styles.container}>
           <Stack screenOptions={{ headerShown: false }}>

@@ -1,5 +1,6 @@
 import axios from 'axios';
-import * as FileSystem from 'expo-file-system';
+import { Platform } from 'react-native';
+import * as FileSystem from 'expo-file-system/legacy';
 import localFeatureFlags from '@/local_feature_flags';
 import { apiGet, resolveAssetUrl } from '@/utils/apiClient';
 import { ApiArticle, decodeEntities, formatArticleDate, htmlToMarkdown } from '@/utils/apiMappers';
@@ -133,6 +134,10 @@ const generateArticleId = (title: string, date: string): number => {
 
 // Function to fetch articles to auto-remove from Firebase
 export const fetchRemoveAutoArticles = async (): Promise<RemoveAutoArticle[]> => {
+  if (Platform.OS === 'web') {
+    return [];
+  }
+
   try {
     console.log('Fetching auto-remove article list from Firebase...');
     const response = await axios.get('https://gt-lax-app.web.app/remove_auto_article.json');
@@ -271,6 +276,10 @@ export const fetchLatestArticles = async (removeAutoArticles: RemoveAutoArticle[
 };
 
 export const saveArticlesToFile = async (articles: Article[]): Promise<void> => {
+  if (Platform.OS === 'web') {
+    return;
+  }
+
   try {
     const articlesJson = JSON.stringify(articles, null, 2);
     const filePath = `${FileSystem.documentDirectory}articles.json`;
@@ -281,6 +290,10 @@ export const saveArticlesToFile = async (articles: Article[]): Promise<void> => 
 };
 
 export const loadArticlesFromFile = async (): Promise<Article[]> => {
+  if (Platform.OS === 'web') {
+    return [];
+  }
+
   try {
     const filePath = `${FileSystem.documentDirectory}articles.json`;
     const fileInfo = await FileSystem.getInfoAsync(filePath);

@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import Markdown from 'react-native-markdown-display';
 import Colors from '@/constants/Colors';
-import FitImage from 'react-native-fit-image';
+import MarkdownFitImage from '@/components/MarkdownFitImage';
 import AnimatedHeaderLayout from '@/components/AnimatedHeaderLayout';
 import { useEffect, useState } from 'react';
 import { fetchAboutMarkdown } from '@/utils/aboutContent';
@@ -93,7 +93,7 @@ const TeamHistory: React.FC = () => {
         image: (node, children, parent, styles) => {
           const key = node.key || `${(node as any).target}-${Math.random()}`;
           return (
-            <FitImage
+            <MarkdownFitImage
               key={key}
               style={styles.image}
               source={{ uri: (node as any).target }}

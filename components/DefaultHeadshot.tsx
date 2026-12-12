@@ -44,7 +44,7 @@ export default function DefaultHeadshot({ uri, logoWidth }: { uri: string; logoW
 
 const styles = StyleSheet.create({
   fill: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: '#fff',
   },
 });

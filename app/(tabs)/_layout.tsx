@@ -3,7 +3,6 @@ import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Tabs } from 'expo-router';
 import { StyleSheet, StatusBar, View } from 'react-native';
 import Colors from '@/constants/Colors';
-import { RouteProp } from '@react-navigation/native';
 import NewsStyles from '../../constants/styles/news'; // Updated path for styles
 import ScheduleStyles from '../../constants/styles/schedule'; // Updated path for styles
 import RosterStyles from '../../constants/styles/roster'; // Updated path for styles
@@ -31,12 +30,12 @@ export default function TabLayout() {
     <>
       {/* Status Bar hidden */}
       {/* <StatusBar hidden /> */}
-      <StatusBar barStyle="dark-content" backgroundColor={Colors.background} />
+      <StatusBar barStyle="dark-content" />
 
       {/* Container with top padding for space buffer */}
       <View style={styles.container}>
         <Tabs
-          screenOptions={({ route }: { route: RouteProp<Record<string, object | undefined>, string> }) => ({
+          screenOptions={({ route }) => ({
             tabBarStyle: {
               backgroundColor: Colors.tabBackground,
               height: 100, // Increase the height of the tab bar
@@ -59,41 +58,31 @@ export default function TabLayout() {
             name="index"
             options={{
               title: 'News',
-              tabBarIcon: ({ color }: { color: string } ) => <TabBarIcon name="newspaper-o" color={color} />,
+              tabBarIcon: ({ color }) => <TabBarIcon name="newspaper-o" color={color as string} />,
             }}
           />
           <Tabs.Screen
             name="Schedule"
             options={{
               title: 'Schedule',
-              tabBarIcon: ({ color }: { color: string }) => <TabBarIcon name="calendar" color={color} />,
+              tabBarIcon: ({ color }) => <TabBarIcon name="calendar" color={color as string} />,
             }}
           />
           <Tabs.Screen
             name="Roster"
             options={{
               title: 'Roster',
-              tabBarIcon: ({ color }: { color: string }) => <TabBarIcon name="users" color={color} />,
+              tabBarIcon: ({ color }) => <TabBarIcon name="users" color={color as string} />,
             }}
           />
           <Tabs.Screen
             name="More"
             options={{
               title: 'More',
-              tabBarIcon: ({ color }: { color: string }) => <TabBarIcon name="ellipsis-h" color={color} />,
+              tabBarIcon: ({ color }) => <TabBarIcon name="ellipsis-h" color={color as string} />,
             }}
           />
           
-          {/* Debug screen - visible only in development mode */}
-          {__DEV__ && (
-            <Tabs.Screen
-              name="debug"
-              options={{
-                title: 'Debug',
-                tabBarIcon: ({ color }: { color: string }) => <TabBarIcon name="bug" color={color} />,
-              }}
-            />
-          )}
         </Tabs>
       </View>
     </>

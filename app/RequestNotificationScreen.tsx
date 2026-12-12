@@ -5,13 +5,14 @@ import {
   StyleSheet,
   Alert,
   TouchableOpacity,
+  Platform,
 } from "react-native";
 import * as Notifications from "expo-notifications";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
 import Colors from "@/constants/Colors";
 import { doc, setDoc } from "firebase/firestore";
 import { db } from "../firebase/firebaseConfig"; // Adjust the path based on your project structure
+import { useNotificationSetupActions } from "@/context/NotificationSetupContext";
 
 const saveTokenToFirestore = async (token: string) => {
     try {
@@ -25,8 +26,13 @@ const saveTokenToFirestore = async (token: string) => {
 
 const NotificationSetupScreen = () => {
   const router = useRouter();
+  const { completeNotificationSetup } = useNotificationSetupActions();
 
   useEffect(() => {
+    if (Platform.OS === "web") {
+      return;
+    }
+
     const fetchAndSaveToken = async () => {
       // Get the push token
       const token = (await Notifications.getExpoPushTokenAsync()).data;
@@ -40,6 +46,12 @@ const NotificationSetupScreen = () => {
   }, []);
 
   const registerForPushNotificationsAsync = async () => {
+    if (Platform.OS === "web") {
+      await completeNotificationSetup();
+      router.replace("/(tabs)");
+      return;
+    }
+
     const { status } = await Notifications.requestPermissionsAsync();
     if (status !== "granted") {
       Alert.alert(
@@ -47,7 +59,7 @@ const NotificationSetupScreen = () => {
         "You can enable notifications later in your device settings."
       );
       // Set the flag in AsyncStorage to skip the onboarding in future launches
-      await AsyncStorage.setItem("hasCompletedNotificationSetup", "true");
+      await completeNotificationSetup();
       router.replace("/(tabs)"); // Navigate back to the main app
       return;
     }
@@ -57,7 +69,7 @@ const NotificationSetupScreen = () => {
     // await saveTokenToFirestore(token);
 
     // Set the flag in AsyncStorage to skip the onboarding in future launches
-    await AsyncStorage.setItem("hasCompletedNotificationSetup", "true");
+    await completeNotificationSetup();
 
     router.replace("/(tabs)"); // Navigate back to the main app
   };

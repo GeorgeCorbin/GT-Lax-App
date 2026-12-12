@@ -2,12 +2,12 @@ import React from 'react';
 import { View, Text, TouchableOpacity, Linking, Alert } from 'react-native';
 import styles from '../../constants/styles/more';
 import AnimatedHeaderLayout from '@/components/AnimatedHeaderLayout';
-import appJson from '../../app.json';
+import Constants from 'expo-constants';
 import Icon from 'react-native-vector-icons/Ionicons';
 import { Link } from 'expo-router';
 import { useAppData } from '@/context/AppDataProvider';
 
-const { version } = appJson.expo;
+const version = Constants.expoConfig?.version ?? 'Unknown';
 
 // Social Media and Contact rows; the addresses are edited on the website (Admin > Mobile App)
 const SOCIAL_ROWS = [
