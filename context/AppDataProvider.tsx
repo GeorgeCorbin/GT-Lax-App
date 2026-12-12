@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import axios from 'axios';
 import * as FileSystem from 'expo-file-system';
-import { Image } from 'react-native';
+import { AppState, Image } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useRouter } from "expo-router";
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -18,7 +18,7 @@ import {
   MergeArticlesResult
 } from '@/utils/articleUtils';
 import localFeatureFlags from '@/local_feature_flags';
-import { getAppConfig, isVersionBelow, EvaluatedFeatureFlags } from '@/utils/featureFlagService';
+import { getAppConfig, isVersionBelow, AppConfig, AppLinks, DEFAULT_LINKS, EvaluatedFeatureFlags } from '@/utils/featureFlagService';
 import Constants from 'expo-constants';
 import UpdateRequired from '@/components/UpdateRequired';
 import { displayExpoTokenInTerminal } from '@/utils/devTokenDisplay';
@@ -82,6 +82,7 @@ type AppDataContextType = {
   featureFlags: EvaluatedFeatureFlags;
   loadingFeatureFlags: boolean;
   refreshFeatureFlags: () => Promise<void>;
+  links: AppLinks;
 };
 
 const AppDataContext = createContext<AppDataContextType>({
@@ -98,6 +99,7 @@ const AppDataContext = createContext<AppDataContextType>({
   featureFlags: {},
   loadingFeatureFlags: true,
   refreshFeatureFlags: async () => {},
+  links: DEFAULT_LINKS,
 });
 
 const getLocalImageUri = async (url: string) => {
@@ -241,6 +243,7 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
   const [imageConfig, setImageConfig] = useState<ImageConfig | null>(null);
   const [featureFlags, setFeatureFlags] = useState<EvaluatedFeatureFlags>({});
   const [minimumVersion, setMinimumVersion] = useState<string | null>(null);
+  const [links, setLinks] = useState<AppLinks>(DEFAULT_LINKS);
   const [loadingFeatureFlags, setLoadingFeatureFlags] = useState(true);
 
   const router = useRouter();
@@ -265,19 +268,23 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
     }
   }, []);
 
+  const applyConfig = useCallback((config: AppConfig) => {
+    setFeatureFlags(config.flags);
+    setMinimumVersion(config.minimumVersion);
+    setLinks(config.links);
+  }, []);
+
   const refreshFeatureFlags = useCallback(async () => {
     setLoadingFeatureFlags(true);
     try {
       await displayExpoTokenInTerminal();
-      const config = await getAppConfig(true);
-      setFeatureFlags(config.flags);
-      setMinimumVersion(config.minimumVersion);
+      applyConfig(await getAppConfig(true));
     } catch (error) {
       console.error('Error fetching feature flags:', error);
     } finally {
       setLoadingFeatureFlags(false);
     }
-  }, []);
+  }, [applyConfig]);
 
   const fetchScheduleForSeason = async (season: string) => {
     setLoading(true);
@@ -478,6 +485,15 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
     refreshFeatureFlags();
   }, [refreshFeatureFlags]);
 
+  // Settings are fetched on every launch. When the app comes back to the foreground they are
+  // re-checked, but only fetched again once the five-minute cache has expired.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') getAppConfig().then(applyConfig).catch(() => {});
+    });
+    return () => sub.remove();
+  }, [applyConfig]);
+
   // Set in Admin > Mobile App on the website; older versions must update first
   if (isVersionBelow(Constants.expoConfig?.version, minimumVersion)) {
     return <UpdateRequired />;
@@ -498,6 +514,7 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
       featureFlags,
       loadingFeatureFlags,
       refreshFeatureFlags,
+      links,
     }}>
       {children}
     </AppDataContext.Provider>

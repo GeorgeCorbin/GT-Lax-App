@@ -4,6 +4,7 @@ import AnimatedHeaderLayout from '@/components/AnimatedHeaderLayout';
 import Colors from '@/constants/Colors';
 import { styles } from '@/constants/styles/studentBoard';
 import { apiGet, resolveAssetUrl } from '@/utils/apiClient';
+import { useAppData } from '@/context/AppDataProvider';
 
 const StudentBoard = () => {
   interface StudentBoardMember {
@@ -15,6 +16,8 @@ const StudentBoard = () => {
   type ApiStaff = { id: string; name: string; title: string | null; photoUrl: string | null; bio: string | null };
   
   const [studentBoardData, setStudentBoardData] = useState<StudentBoardMember[]>([]);
+  const { featureFlags } = useAppData();
+  const hidden = featureFlags.student_officers?.enabled === false;
 
   useEffect(() => {
     const fetchStudentBoard = async () => {
@@ -36,7 +39,8 @@ const StudentBoard = () => {
     <AnimatedHeaderLayout headerText="" backgroundColor={Colors.background}>
       <ScrollView contentContainerStyle={styles.container}>
         <Text style={styles.title}>Student Officers</Text>
-        {studentBoardData.map((member, index) => (
+        {hidden && <Text style={styles.bio}>Student officers are not available right now.</Text>}
+        {!hidden && studentBoardData.map((member, index) => (
           <View key={index} style={styles.memberRow}>
             <View style={styles.photoContainer}>
               <Text style={styles.position}>{member.title}</Text>

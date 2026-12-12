@@ -68,9 +68,23 @@ export const getExpoToken = async (): Promise<string | null> => {
 
 // App settings come from the website (Admin > Mobile App), served by GET /api/v1/config.
 // Flags are global: every install gets the same values.
-type ApiConfig = { flags: Record<string, boolean>; minimumVersion: string | null };
+type ApiConfig = { flags: Record<string, boolean>; minimumVersion: string | null; links?: Record<string, string> };
 
-export type AppConfig = { flags: EvaluatedFeatureFlags; minimumVersion: string | null };
+/** More tab links, by key. An empty string hides the row. */
+export type AppLinks = Record<string, string>;
+
+export type AppConfig = { flags: EvaluatedFeatureFlags; minimumVersion: string | null; links: AppLinks };
+
+// Shown until the website has been reached once (matches the website's defaults)
+export const DEFAULT_LINKS: AppLinks = {
+  website: 'https://www.gtlacrosse.com/',
+  instagram: 'https://www.instagram.com/gtlacrosse/',
+  twitter: 'https://twitter.com/GaTechLAX',
+  youtube: 'https://www.youtube.com/@GTmenslacrosse',
+  facebook: 'https://www.facebook.com/GeorgiaTechMensLacrosse/',
+  teamEmail: 'gtmenslacrosse@gmail.com',
+  developerEmail: 'george.software.llc@gmail.com',
+};
 
 // Used when the website cannot be reached and nothing is cached. The Game Information
 // page stays off so the app shows its Maintenance message rather than an empty page.
@@ -81,12 +95,13 @@ const DEFAULT_FLAGS: Record<string, boolean> = {
   game_info_location: true,
   game_info_weather: true,
   game_info_streaming: true,
+  student_officers: true,
 };
 
 const toEvaluated = (flags: Record<string, boolean>): EvaluatedFeatureFlags =>
   Object.fromEntries(Object.entries(flags).map(([key, enabled]) => [key, { enabled: !!enabled, description: '', last_updated: '' }]));
 
-export const DEFAULT_APP_CONFIG: AppConfig = { flags: toEvaluated(DEFAULT_FLAGS), minimumVersion: null };
+export const DEFAULT_APP_CONFIG: AppConfig = { flags: toEvaluated(DEFAULT_FLAGS), minimumVersion: null, links: DEFAULT_LINKS };
 
 export const getAppConfig = async (forceRefresh: boolean = false): Promise<AppConfig> => {
   if (!forceRefresh && cachedConfig && Date.now() - cachedConfig.timestamp < CACHE_DURATION) {
@@ -97,7 +112,7 @@ export const getAppConfig = async (forceRefresh: boolean = false): Promise<AppCo
   try {
     const raw = await AsyncStorage.getItem(FEATURE_FLAGS_CACHE_KEY);
     stored = raw ? JSON.parse(raw) : null;
-    if (stored && !stored.config) stored = null; // cache written by an older app version
+    if (stored && !stored.config?.links) stored = null; // cache written by an older app version
   } catch (error) {
     console.error('Error reading cached app config:', error);
   }
@@ -111,6 +126,7 @@ export const getAppConfig = async (forceRefresh: boolean = false): Promise<AppCo
     const config: AppConfig = {
       flags: toEvaluated({ ...DEFAULT_FLAGS, ...(data?.flags ?? {}) }),
       minimumVersion: data?.minimumVersion || null,
+      links: { ...DEFAULT_LINKS, ...(data?.links ?? {}) },
     };
     cachedConfig = { config, timestamp: Date.now() };
     await AsyncStorage.setItem(FEATURE_FLAGS_CACHE_KEY, JSON.stringify(cachedConfig)).catch(() => {});
