@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import axios from 'axios';
-import * as FileSystem from 'expo-file-system';
-import { AppState, Image, StyleSheet, View } from 'react-native';
+import * as FileSystem from 'expo-file-system/legacy';
+import { AppState, Image, Platform, StyleSheet, View } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useRouter } from "expo-router";
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -67,6 +67,17 @@ type ImageConfig = {
   };
 };
 
+const DEFAULT_IMAGE_CONFIG: ImageConfig = {
+  playerProfile: {
+    default: { top: '50%', left: '50%' },
+    player: { top: '20%', left: '50%' }
+  },
+  rosterGrid: {
+    default: { scale: 1.3, translateX: 0, translateY: 0 },
+    player: { scale: 1.3, translateX: -8, translateY: 10 }
+  }
+};
+
 type AppDataContextType = {
   schedule: Game[];
   roster: Player[];
@@ -125,7 +136,7 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
   const [loading, setLoading] = useState(true);
   const [rankings, setRankings] = useState<Ranking[]>([]);
   const [loadingRankings, setLoadingRankings] = useState(true);
-  const [imageConfig, setImageConfig] = useState<ImageConfig | null>(null);
+  const [imageConfig, setImageConfig] = useState<ImageConfig | null>(DEFAULT_IMAGE_CONFIG);
   const [featureFlags, setFeatureFlags] = useState<EvaluatedFeatureFlags>({});
   const [minimumVersion, setMinimumVersion] = useState<string | null>(null);
   const [links, setLinks] = useState<AppLinks>(DEFAULT_LINKS);
@@ -134,22 +145,18 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
   const router = useRouter();
 
   const fetchImageConfig = useCallback(async () => {
+    if (Platform.OS === 'web') {
+      setImageConfig(DEFAULT_IMAGE_CONFIG);
+      return;
+    }
+
     try {
       const response = await axios.get('https://gt-lax-app.web.app/image-config.json');
       setImageConfig(response.data);
     } catch (error) {
       console.error('Error fetching image config:', error);
       // Set default config if fetch fails
-      setImageConfig({
-        playerProfile: {
-          default: { top: '50%', left: '50%' },
-          player: { top: '20%', left: '50%' }
-        },
-        rosterGrid: {
-          default: { scale: 1.3, translateX: 0, translateY: 5 },
-          player: { scale: 1.3, translateX: 0, translateY: 5 }
-        }
-      });
+      setImageConfig(DEFAULT_IMAGE_CONFIG);
     }
   }, []);
 
@@ -334,7 +341,8 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
 
     Notifications.setNotificationHandler({
       handleNotification: async () => ({
-        shouldShowAlert: true,
+        shouldShowBanner: true,
+        shouldShowList: true,
         shouldPlaySound: true,
         shouldSetBadge: false,
       }),

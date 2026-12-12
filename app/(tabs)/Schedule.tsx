@@ -11,14 +11,22 @@ import { useRouter } from 'expo-router';
 import { loadTeamLogos, getTeamLogoSource, getRankingForTeamOnDate } from '@/utils/gameUtils';
 import { Game } from '@/utils/apiMappers';
 import { apiGet } from '@/utils/apiClient';
+import { formatSeasonLabel } from '@/utils/seasonUtils';
 
 type ApiSeason = { id: string; label: string; startDate: string; endDate: string };
+type SeasonOption = { key: string; value: string; apiLabel: string };
 
 // Pick the season whose date range contains today, otherwise the newest one
-const getCurrentSeason = (seasons: ApiSeason[]): string => {
+const getCurrentSeason = (seasons: ApiSeason[]): ApiSeason | undefined => {
   const today = new Date().toISOString().slice(0, 10);
-  return (seasons.find((s) => s.startDate <= today && today <= s.endDate) ?? seasons[0])?.label ?? '';
+  return seasons.find((s) => s.startDate <= today && today <= s.endDate) ?? seasons[0];
 };
+
+const toSeasonOption = (season: ApiSeason): SeasonOption => ({
+  key: season.id,
+  value: formatSeasonLabel(season.label),
+  apiLabel: season.label,
+});
 
 // Preload the team logos
 const assetsLink = require.context('../../assets/images/Opponent_Logos', false, /\.(png|jpe?g|svg)$/);
@@ -50,8 +58,9 @@ const Schedule = () => {
   const router = useRouter();
   const [record, setRecord] = useState({ wins: 0, losses: 0 });
   const [divisionRecord, setDivisionRecord] = useState({ wins: 0, losses: 0 });
-  const [seasons, setSeasons] = useState<Array<{ key: string; value: string }>>([]);
-  const [season, setSelected] = useState('');
+  const [seasons, setSeasons] = useState<SeasonOption[]>([]);
+  const [selectedSeasonKey, setSelectedSeasonKey] = useState('');
+  const selectedSeason = seasons.find((option) => option.key === selectedSeasonKey);
   const [completedGames, setCompletedGames] = useState<Game[]>([]);
   const [upcomingGames, setUpcomingGames] = useState<Game[]>([]);
   const [cancelledGames, setCancelledGames] = useState<Game[]>([]);
@@ -62,16 +71,17 @@ const Schedule = () => {
     // Season labels come from the API (e.g. "2026-2027", "2025-26"), so they can't be generated locally
     apiGet<ApiSeason[]>('/seasons')
       .then(({ data }) => {
-        setSeasons(data.map((s, i) => ({ key: String(i + 1), value: s.label })));
-        setSelected(getCurrentSeason(data));
+        setSeasons(data.map(toSeasonOption));
+        const currentSeason = getCurrentSeason(data);
+        if (currentSeason) setSelectedSeasonKey(currentSeason.id);
       })
       .catch((error) => console.error('Error fetching seasons:', error));
   }, []);
 
   useEffect(() => {
     // Fetch new season each time user picks differently
-    if (season) fetchScheduleForSeason(season);
-  }, [season]);
+    if (selectedSeason?.apiLabel) fetchScheduleForSeason(selectedSeason.apiLabel);
+  }, [selectedSeason?.apiLabel]);
 
   useEffect(() => {
     if (!loading) {
@@ -114,7 +124,7 @@ const Schedule = () => {
     }
   }, [loading, schedule]);
 
-  if (loading || !season) {
+  if (loading || !selectedSeason) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={Colors.loadingWheel} />
@@ -139,15 +149,15 @@ const Schedule = () => {
       <View style={styles.dropRow}>
         <Text style={styles.sectionTitle}>UPCOMING</Text>
         <SelectList
-          setSelected={setSelected}
+          setSelected={setSelectedSeasonKey}
           data={seasons}
-          save="value"
+          save="key"
           dropdownStyles={styles.dropdown}
           dropdownTextStyles={styles.dropdownText}
           boxStyles={styles.dropdownContainer}
           inputStyles={styles.dropdownItemText}
           searchPlaceholder=""
-          placeholder={season}
+          placeholder={selectedSeason.value}
           search={false}
           fontFamily="Roboto-Regular-bold"
           arrowicon={

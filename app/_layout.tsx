@@ -1,15 +1,15 @@
 import FontAwesome from '@expo/vector-icons/FontAwesome';
-import { DarkTheme, DefaultTheme, ThemeProvider, useNavigationState } from '@react-navigation/native';
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { DarkTheme, DefaultTheme, ThemeProvider, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import 'react-native-reanimated';
 
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { AppDataProvider } from '@/context/AppDataProvider';
+import { NotificationSetupContext } from '@/context/NotificationSetupContext';
 
 export {} from 'expo-router';
 
@@ -29,7 +29,7 @@ export default function RootLayout() {
     ...FontAwesome.font,
   });
 
-  const [initialRoute, setInitialRoute] = useState<string | null>(null);
+  const [hasCompletedNotificationSetup, setHasCompletedNotificationSetup] = useState<boolean | null>(null);
 
   useEffect(() => {
     const initializeApp = async () => {
@@ -37,44 +37,57 @@ export default function RootLayout() {
         const hasCompletedNotificationSetup = await AsyncStorage.getItem('hasCompletedNotificationSetup');
 
         // Set initial route
-        setInitialRoute(hasCompletedNotificationSetup ? '(tabs)' : 'RequestNotificationScreen');
+        setHasCompletedNotificationSetup(!!hasCompletedNotificationSetup);
       } catch (err) {
         console.error('Error during app initialization:', err);
-        setInitialRoute('(tabs)'); // Default to main route on error
+        setHasCompletedNotificationSetup(true); // Default to main route on error
       }
     };
 
     initializeApp();
   }, []);
 
+  const completeNotificationSetup = useCallback(async () => {
+    await AsyncStorage.setItem('hasCompletedNotificationSetup', 'true');
+    setHasCompletedNotificationSetup(true);
+  }, []);
+
+  const notificationSetupActions = useMemo(
+    () => ({ completeNotificationSetup }),
+    [completeNotificationSetup]
+  );
+
   useEffect(() => {
-    if (loaded && initialRoute) {
+    if (loaded && hasCompletedNotificationSetup !== null) {
       // Wait for layout to render before hiding splash screen
       const timer = setTimeout(() => {
         SplashScreen.hideAsync();
       }, 300); // Small delay to ensure smooth transition
       return () => clearTimeout(timer);
     }
-  }, [loaded, initialRoute]);
+  }, [loaded, hasCompletedNotificationSetup]);
 
-  if (!loaded || initialRoute === null) {
-    return null; // Wait for fonts and initial route determination
+  if (!loaded || hasCompletedNotificationSetup === null) {
+    return null; // Wait for fonts and notification setup state
   }
 
   return (
-    <AppDataProvider>
-      <RootLayoutNav initialRoute={initialRoute} />
-    </AppDataProvider>
+    <NotificationSetupContext.Provider value={notificationSetupActions}>
+      <AppDataProvider>
+        <RootLayoutNav hasCompletedNotificationSetup={hasCompletedNotificationSetup} />
+      </AppDataProvider>
+    </NotificationSetupContext.Provider>
   );
 }
 
-function RootLayoutNav({ initialRoute }: { initialRoute: string }) {
+function RootLayoutNav({ hasCompletedNotificationSetup }: { hasCompletedNotificationSetup: boolean }) {
   const colorScheme = useColorScheme();
 
   return (
     <ThemeProvider value={colorScheme === 'light' ? DarkTheme : DefaultTheme}>
-      <Stack initialRouteName={initialRoute}>
+      <Stack>
       {/* Initial Notification Flow Screens */}
+      <Stack.Protected guard={!hasCompletedNotificationSetup} redirectTo="(tabs)">
         <Stack.Screen
           name="RequestNotificationScreen"
           options={{
@@ -84,8 +97,10 @@ function RootLayoutNav({ initialRoute }: { initialRoute: string }) {
             headerTintColor: Colors.textSecondary,
           }}
         />
+      </Stack.Protected>
 
       {/* Main Tabs and Other Screens */}
+      <Stack.Protected guard={hasCompletedNotificationSetup} redirectTo="RequestNotificationScreen">
       <Stack.Screen
           name="(tabs)" 
           options={{
@@ -139,6 +154,7 @@ function RootLayoutNav({ initialRoute }: { initialRoute: string }) {
             headerTintColor: '#dac368',
           }}
         /> */}
+      </Stack.Protected>
       </Stack>
     </ThemeProvider>
   );

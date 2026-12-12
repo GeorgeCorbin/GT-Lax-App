@@ -4,25 +4,24 @@ import { Image } from 'expo-image';
 import Colors from '@/constants/Colors';
 import { getTeamLogoSource, getRankingForTeamOnDate } from '@/utils/gameUtils';
 import { Game } from '@/utils/apiMappers';
-import { useSearchParams, useRouter } from 'expo-router/build/hooks';
+import { useLocalSearchParams } from 'expo-router';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useAppData } from '@/context/AppDataProvider';
 
 const NWS_API_URL = 'https://api.weather.gov';
 
 const GameCard = () => {
-  const params = useSearchParams();
-  const router = useRouter();
+  const params = useLocalSearchParams<{ game?: string; teamLogos?: string }>();
 
-  if (!params || !params.get('game') || !params.get('teamLogos')) {
+  if (!params.game || !params.teamLogos) {
     return (
       <View style={styles.errorContainer}>
         <Text style={styles.errorText}>Error: No game or logo data available</Text>
       </View>
     );
   }
-  const game: Game = JSON.parse(params.get('game')!);
-  const teamLogos = JSON.parse(params.get('teamLogos')!);
+  const game: Game = JSON.parse(params.game);
+  const teamLogos = JSON.parse(params.teamLogos);
   
   const { pubDate, awayTeam, homeTeam } = game;
   

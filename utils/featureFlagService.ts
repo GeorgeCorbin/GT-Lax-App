@@ -1,6 +1,7 @@
 import { apiGet } from '@/utils/apiClient';
 import * as Notifications from 'expo-notifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 
 export interface EvaluatedFeatureFlag {
   enabled: boolean;
@@ -20,6 +21,10 @@ let cachedToken: string | null = null;
 let cachedConfig: { config: AppConfig; timestamp: number } | null = null;
 
 export const getExpoToken = async (): Promise<string | null> => {
+  if (Platform.OS === 'web') {
+    return null;
+  }
+
   if (cachedToken) {
     return cachedToken;
   }

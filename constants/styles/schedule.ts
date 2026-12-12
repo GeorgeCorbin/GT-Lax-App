@@ -197,7 +197,7 @@ const styles = StyleSheet.create({
     left: '64%', // Center the divider
   },
   dropdown: {
-    minWidth: 120, // Set a minimum width
+    minWidth: 132, // Set a minimum width
     backgroundColor: Colors.buttonPrimary.background, // Match color scheme
     borderRadius: 4, // Rounded corners
     alignSelf: 'flex-end', // Align dropdown to the right
@@ -234,7 +234,7 @@ const styles = StyleSheet.create({
   dropdownContainer: {
     backgroundColor: Colors.buttonPrimary.background,
     borderColor: Colors.buttonPrimary.background,
-    
+    minWidth: 132,
   },
   dropdownItemTextHighlight: {
     color: Colors.buttonPrimary.text, // Highlight the selected item

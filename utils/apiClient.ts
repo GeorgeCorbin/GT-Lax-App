@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { Platform } from 'react-native';
 import { getMobileApiKey, getMobileApiUrl } from '@/utils/config';
 
 export type ApiResponse<T> = {
@@ -10,7 +11,9 @@ export type ApiResponse<T> = {
   error?: string;
 };
 
-const BASE_URL = getMobileApiUrl();
+const CONFIGURED_BASE_URL = getMobileApiUrl();
+const USE_DEV_WEB_PROXY = Platform.OS === 'web' && __DEV__;
+const BASE_URL = USE_DEV_WEB_PROXY ? '' : CONFIGURED_BASE_URL;
 const API_KEY = getMobileApiKey();
 
 // Asset URLs are absolute per the API docs; resolve any relative path against the API host just in case
@@ -23,7 +26,7 @@ export const apiGet = async <T>(
   path: string,
   params?: Record<string, string | number | boolean | undefined>
 ): Promise<ApiResponse<T>> => {
-  if (!BASE_URL || !API_KEY) {
+  if (!CONFIGURED_BASE_URL || !API_KEY) {
     throw new Error('Mobile API is not configured (MOBILE_API_URL / MOBILE_API_KEY)');
   }
   const response = await axios.get<ApiResponse<T>>(`${BASE_URL}/api/v1${path}`, {
