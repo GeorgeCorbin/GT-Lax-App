@@ -41,7 +41,20 @@ interface FramedImageProps extends ArticleImageProps {
   handleLoad: (event: ImageLoadEventData) => void;
 }
 
+// Articles without a cover (or whose image fails to load) show the GT logo instead
+const FALLBACK_LOGO = require('../assets/images/GeorgiaTechIcon.png');
+// Cover URL older app versions stored for articles without one; it no longer exists
+const isMissingCover = (uri: string) => !uri || uri.includes('gt-lax-app.web.app/assets/default-article.jpg');
+
 function FramedImage({ uri, style, onError, fit, handleLoad }: FramedImageProps) {
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+  if (isMissingCover(uri) || failedUri === uri) {
+    return (
+      <View style={[styles.frame, styles.backdrop, styles.fallbackFrame, style]}>
+        <Image source={FALLBACK_LOGO} style={styles.fallbackLogo} contentFit="contain" />
+      </View>
+    );
+  }
   return (
     <View style={[styles.frame, fit.showBackdrop && styles.backdrop, style]}>
       <Image
@@ -53,7 +66,10 @@ function FramedImage({ uri, style, onError, fit, handleLoad }: FramedImageProps)
         placeholder={blurhash}
         cachePolicy="memory-disk"
         onLoad={handleLoad}
-        onError={onError}
+        onError={(event) => {
+          setFailedUri(uri);
+          onError?.(event);
+        }}
       />
     </View>
   );
@@ -91,5 +107,13 @@ const styles = StyleSheet.create({
   // Solid bars around letterboxed images (portrait photos, panoramas)
   backdrop: {
     backgroundColor: Colors.navy,
+  },
+  fallbackFrame: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fallbackLogo: {
+    width: '40%',
+    height: '60%',
   },
 });

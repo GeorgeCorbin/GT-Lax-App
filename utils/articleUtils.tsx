@@ -217,6 +217,17 @@ const shouldAutoRemoveArticle = (article: Article, removeList: RemoveAutoArticle
   });
 };
 
+/**
+ * Identity of an article across fetches. Website articles are matched by slug, so a change of
+ * canonical URL never makes a cached article look new. Entries cached by app versions that read
+ * the old RSS feed have no slug.
+ */
+export const articleKey = (a: Pick<Article, 'slug' | 'contentUrl'>): string => (a.slug ? `slug:${a.slug}` : `url:${a.contentUrl}`);
+
+// Articles cached before the move to the website API (no slug) are dropped instead of merged,
+// otherwise every article would appear twice after updating.
+const isWebsiteArticle = (a: Article): boolean => !!a.slug;
+
 const mapApiArticle = (a: ApiArticle): Article => {
   const title = decodeEntities(a.title);
   const date = formatArticleDate(a.publishedAt, a.publishedAtPrecision);
@@ -225,7 +236,8 @@ const mapApiArticle = (a: ApiArticle): Article => {
     slug: a.slug,
     title,
     date,
-    imageUrl: resolveAssetUrl(a.featuredImageUrl) || 'https://gt-lax-app.web.app/assets/default-article.jpg',
+    // Empty when there is no cover; the image components show the bundled logo instead
+    imageUrl: resolveAssetUrl(a.featuredImageUrl) || '',
     imageAuthor: a.photoCredit || '',
     contentUrl: a.canonicalUrl,
     content: a.body ? htmlToMarkdown(a.body) : undefined,
@@ -299,6 +311,7 @@ export const mergeArticles = (existingArticles: Article[], newArticles: Article[
   
   // Filter out articles older than 2 years from existing articles
   const filteredExistingArticles = existingArticles
+    .filter(isWebsiteArticle)
     .filter(article => !isArticleTooOld(article.date))
     .filter(article => !isCommitmentOrTransferArticle(article.title))
     .filter(article => {
@@ -312,8 +325,8 @@ export const mergeArticles = (existingArticles: Article[], newArticles: Article[
   // Detect new articles before any filtering
   const newArticlesFound = detectNewArticles(filteredExistingArticles, newArticles, removeAutoArticles);
   
-  // Create a map of existing articles by contentUrl for quick lookup
-  const existingMap = new Map(filteredExistingArticles.map(article => [article.contentUrl, article]));
+  // Create a map of existing articles by slug for quick lookup
+  const existingMap = new Map(filteredExistingArticles.map(article => [articleKey(article), article]));
   
   // Merge new articles with existing ones
   const mergedArticles = newArticles
@@ -326,7 +339,7 @@ export const mergeArticles = (existingArticles: Article[], newArticles: Article[
       return !shouldRemove;
     })
     .map(newArticle => {
-      const existingArticle = existingMap.get(newArticle.contentUrl);
+      const existingArticle = existingMap.get(articleKey(newArticle));
       
       if (existingArticle) {
         // If article exists, preserve its content if new article doesn't have it
@@ -344,7 +357,7 @@ export const mergeArticles = (existingArticles: Article[], newArticles: Article[
     ? Math.min(...newArticles.map(a => getDateTimestamp(a.date)))
     : 0;
   filteredExistingArticles.forEach(existingArticle => {
-    const existsInNew = newArticles.some(newArticle => newArticle.contentUrl === existingArticle.contentUrl);
+    const existsInNew = newArticles.some(newArticle => articleKey(newArticle) === articleKey(existingArticle));
     if (existsInNew) {
       return;
     }
@@ -751,8 +764,12 @@ export const detectNewArticles = (existingArticles: Article[], newArticles: Arti
     return [];
   }
   
-  // Create a map of existing articles by contentUrl for quick lookup
-  const existingMap = new Map(existingArticles.map(article => [article.contentUrl, article]));
+  // Create a map of existing articles by slug for quick lookup
+  const existingMap = new Map(existingArticles.filter(isWebsiteArticle).map(article => [articleKey(article), article]));
+  if (existingMap.size === 0) {
+    // Only articles cached from the old RSS feed: treat this as a first install, nothing is new
+    return [];
+  }
   
   // Filter new articles to exclude commitment/transfer articles and other types that should be skipped
   // This ensures we only detect "worthy" articles as new, not ones we would filter out anyway
@@ -768,7 +785,7 @@ export const detectNewArticles = (existingArticles: Article[], newArticles: Arti
   
   // Find articles in filteredNewArticles that don't exist in existingArticles
   const newlyFoundArticles = filteredNewArticles.filter(newArticle => {
-    return !existingMap.has(newArticle.contentUrl);
+    return !existingMap.has(articleKey(newArticle));
   });
   
   console.log(`Detected ${newlyFoundArticles.length} new articles (after filtering out commitments/transfers/auto-remove)`);

@@ -16,7 +16,7 @@ const AdminPanel = () => {
 
             <TouchableOpacity style={styles.panelButton}>
                 <Link href={"/more/admin/FeatureFlagManager" as any} style={styles.panelButtonText}>
-                    Feature Flags
+                    App Settings
                 </Link>
             </TouchableOpacity>
 

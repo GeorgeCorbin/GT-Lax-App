@@ -32,8 +32,8 @@ const StudentBoard = () => {
       }
     };
 
-    fetchStudentBoard();
-  }, []);
+    if (!hidden) fetchStudentBoard();
+  }, [hidden]);
 
   return (
     <AnimatedHeaderLayout headerText="" backgroundColor={Colors.background}>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, Linking } from 'react-native';
+import { View, Text, TouchableOpacity, Linking, Alert } from 'react-native';
 import styles from '../../constants/styles/more';
 import AnimatedHeaderLayout from '@/components/AnimatedHeaderLayout';
 import appJson from '../../app.json';
@@ -32,7 +32,11 @@ const MoreScreen = () => {
       <TouchableOpacity
         key={key}
         style={styles.row}
-        onPress={() => Linking.openURL(email ? `mailto:${links[key]}` : links[key])}>
+        onPress={() =>
+          Linking.openURL(email ? `mailto:${links[key]}` : links[key]).catch(() =>
+            Alert.alert('Could not open link', email ? `Email us at ${links[key]}` : links[key])
+          )
+        }>
         <Text style={styles.rowText}>{label}</Text>
         <Icon name="chevron-forward" style={styles.arrowIcon} />
       </TouchableOpacity>

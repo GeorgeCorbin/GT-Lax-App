@@ -1,11 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import axios from 'axios';
 import * as FileSystem from 'expo-file-system';
-import { AppState, Image } from 'react-native';
+import { AppState, Image, StyleSheet, View } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useRouter } from "expo-router";
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { getNotificationApiKey } from '@/utils/config';
 import { 
   fetchLatestArticles, 
   saveArticlesToFile, 
@@ -116,122 +115,8 @@ const getLocalImageUri = async (url: string) => {
   return localUri;
 };
 
-const sendNotificationToAllUsers = async (title: string, body: string) => {
-  try {
-    const apiKey = getNotificationApiKey();
-    const response = await axios.post(
-      "https://us-central1-gt-lax-app.cloudfunctions.net/sendPushNotification",
-      { title, body, data: { screen: "Schedule" } },
-      { 
-        headers: { 
-          "Content-Type": "application/json",
-          "X-API-Key": apiKey 
-        } 
-      }
-    );
-    console.log("Notification sent successfully:", response.data);
-  } catch (error) {
-    console.error("Error sending notification:", error);
-  }
-};
-
-let lastUsedRemoteTitleIndex = -1;
-const fetchRemoteNotificationTitles = async (): Promise<string[] | null> => {
-  try {
-    const resp = await axios.get("https://gt-lax-app.web.app/auto_notification_titles.json");
-    const data = resp.data;
-    if (Array.isArray(data) && data.every((t) => typeof t === "string")) {
-      return data as string[];
-    }
-    return null;
-  } catch (_) {
-    return null;
-  }
-};
-
-const sendArticleNotification = async (newArticlesCount: number, articleTitles: string[] = []) => {
-  try {
-    const featureFlagsResponse = await axios.get("https://gt-lax-app.web.app/feature_flags.json");
-    const featureFlags = featureFlagsResponse.data;
-    
-    if (!featureFlags?.automatic_article_notifications?.enabled) {
-      console.log("Automatic article notifications feature is disabled, skipping notification");
-      return;
-    }
-    
-    if (newArticlesCount <= 0) {
-      console.log("No new articles to notify about, skipping notification");
-      return;
-    }
-    
-    console.log(`Sending notification for ${newArticlesCount} new articles with titles:`, articleTitles);
-
-    const remoteTitles = await fetchRemoteNotificationTitles();
-    const titles = remoteTitles && remoteTitles.length > 0 ? remoteTitles : [];
-
-    let title: string;
-    if (titles.length > 0) {
-      let idx: number;
-      do {
-        idx = Math.floor(Math.random() * titles.length);
-      } while (idx === lastUsedRemoteTitleIndex && titles.length > 1);
-      lastUsedRemoteTitleIndex = idx;
-      title = titles[idx];
-    } else {
-      title = "GT Lacrosse Update";
-    }
-
-    let body = "";
-    if (articleTitles && Array.isArray(articleTitles) && articleTitles.length > 0) {
-      if (newArticlesCount === 1) {
-        body = `New article: "${articleTitles[0]}"`;
-      } else if (newArticlesCount === 2) {
-        body = `New articles: "${articleTitles[0]}" and "${articleTitles[1]}"`;
-      } else {
-        const remaining = newArticlesCount - 2;
-        body = `New articles: "${articleTitles[0]}", "${articleTitles[1]}" and ${remaining} more`;
-      }
-    } else {
-      body = newArticlesCount === 1
-        ? "Check out the latest news from the Yellow Jackets!"
-        : `Check out ${newArticlesCount} new articles from the Yellow Jackets!`;
-    }
-
-    const notificationEndpoint = "https://us-central1-gt-lax-app.cloudfunctions.net/sendPushNotification";
-
-    const apiKey = getNotificationApiKey();
-    const response = await axios.post(
-      notificationEndpoint,
-      { title, body },
-      { 
-        headers: { 
-          "Content-Type": "application/json",
-          "X-API-Key": apiKey 
-        },
-        timeout: 10000 // 10 second timeout
-      }
-    );
-    
-    console.log("Article notification sent successfully:", response.data);
-    return response.data;
-  } catch (error: any) {
-    // More detailed error logging
-    if (error.response) {
-      // The request was made and the server responded with a status code outside of 2xx range
-      console.error("Error sending article notification - server response:", {
-        status: error.response.status,
-        data: error.response.data,
-      });
-    } else if (error.request) {
-      // The request was made but no response was received
-      console.error("Error sending article notification - no response received:", error.request);
-    } else {
-      // Something happened in setting up the request
-      console.error("Error sending article notification - request setup error:", error.message);
-    }
-    return null;
-  }
-};
+// Push notifications are no longer sent from the app. Each device used to compare its cached
+// articles and notify every user itself; sending will move to the website (server-side).
 
 export const AppDataProvider = ({ children }: { children: React.ReactNode }) => {
   const [schedule, setSchedule] = useState<Game[]>([]);
@@ -326,12 +211,6 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
           console.log('Debug dates (after merge):');
           debugArticleDates(mergeResult.mergedArticles);
         }
-        // Send notification if new articles were found
-        if (mergeResult.newArticlesFound.length > 0) {
-          console.log(`Found ${mergeResult.newArticlesFound.length} new articles, sending notification`);
-          const articleTitles = mergeResult.newArticlesFound.map(article => article.title);
-          await sendArticleNotification(mergeResult.newArticlesFound.length, articleTitles);
-        }
         
         await saveArticlesToFile(mergeResult.mergedArticles);
         setArticles(mergeResult.mergedArticles);
@@ -358,12 +237,6 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
             debugArticleDates(mergeResult.mergedArticles);
           }
           
-          // Send notification if new articles were found
-          if (mergeResult.newArticlesFound.length > 0) {
-            console.log(`Found ${mergeResult.newArticlesFound.length} new articles, sending notification`);
-            const articleTitles = mergeResult.newArticlesFound.map(article => article.title);
-            await sendArticleNotification(mergeResult.newArticlesFound.length, articleTitles);
-          }
           
           await saveArticlesToFile(mergeResult.mergedArticles);
           setArticles(mergeResult.mergedArticles);
@@ -494,10 +367,9 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
     return () => sub.remove();
   }, [applyConfig]);
 
-  // Set in Admin > Mobile App on the website; older versions must update first
-  if (isVersionBelow(Constants.expoConfig?.version, minimumVersion)) {
-    return <UpdateRequired />;
-  }
+  // Set in Admin > Mobile App on the website; older versions must update first. Shown on top of
+  // the app rather than instead of it, so navigation (notification taps, redirects) stays mounted.
+  const updateRequired = isVersionBelow(Constants.expoConfig?.version, minimumVersion);
 
   return (
     <AppDataContext.Provider value={{
@@ -517,6 +389,11 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
       links,
     }}>
       {children}
+      {updateRequired && (
+        <View style={StyleSheet.absoluteFill}>
+          <UpdateRequired />
+        </View>
+      )}
     </AppDataContext.Provider>
   );
 };

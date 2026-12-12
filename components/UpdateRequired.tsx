@@ -1,5 +1,5 @@
 import React from 'react';
-import { Linking, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Linking, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Colors from '@/constants/Colors';
 
 // Store pages for this app (App Store id from eas.json, Android package from app.config.js)
@@ -16,7 +16,14 @@ const UpdateRequired = () => (
     <Text style={styles.body}>
       This version of the GT Lacrosse app is no longer supported. Please update to the latest version to keep following the Yellow Jackets.
     </Text>
-    <TouchableOpacity style={styles.button} onPress={() => Linking.openURL(STORE_URL)}>
+    <TouchableOpacity
+      style={styles.button}
+      onPress={() =>
+        Linking.openURL(STORE_URL).catch(() =>
+          Alert.alert('Could not open the store', 'Search for "GT Lacrosse" in the App Store or Google Play to update.')
+        )
+      }
+    >
       <Text style={styles.buttonText}>Update Now</Text>
     </TouchableOpacity>
   </View>

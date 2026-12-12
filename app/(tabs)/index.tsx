@@ -64,6 +64,7 @@ const NewsScreen = () => {
         if (localFeatureFlags.disable_article_logs.enabled) {
           console.log(`Article ${index} image URL:`, article.imageUrl);
         }
+        if (!article.imageUrl) return; // no cover: the bundled logo is shown
         // Test if the image URL is valid
         Image.prefetch(article.imageUrl)
           .then(() => {
