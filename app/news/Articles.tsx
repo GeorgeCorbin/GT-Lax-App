@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, StyleSheet, Linking, Alert, ActivityIndicator } from 'react-native';
-import { Image } from 'expo-image';
 import Markdown from 'react-native-markdown-display';
 import Colors from '@/constants/Colors'; // Ensure this path is correct
 import { useLocalSearchParams, router } from 'expo-router';
@@ -8,6 +7,7 @@ import styles from '../../constants/styles/news'; // Updated path for styles
 import { apiGet } from '@/utils/apiClient';
 import { useAppData } from '@/context/AppDataProvider';
 import { ApiArticle, htmlToMarkdown } from '@/utils/apiMappers';
+import { ArticleDetailImage } from '@/components/ArticleImage';
 
 interface Article {
   id: number;
@@ -18,9 +18,6 @@ interface Article {
   contentUrl: string;
   contentAuthor?: string;
 }
-
-const blurhash =
-  '|rF?hV%2WCj[ayj[a|j[az_NaeWBj@ayfRayfQfQM{M|azj[azf6fQfQfQIpWXofj[ayj[j[fQayWCoeoeaya}j[ayfQa{oLj?j[WVj[ayayj[fQoff7azayj[ayj[j[ayofayayayj[fQj[ayayj[ayfjj[j[ayjuayj[';
 
 // Handle link press events
 const handleLinkPress = (url: string) => {
@@ -190,13 +187,9 @@ const Articles = ({ selectedArticle }: { selectedArticle: Article }) => {
   
   return (
     <ScrollView style={styles.container}>
-      <Image 
-        source={{ uri: Array.isArray(imageUrl) ? imageUrl[0] : imageUrl }}
+      <ArticleDetailImage
+        uri={(Array.isArray(imageUrl) ? imageUrl[0] : imageUrl) ?? ''}
         style={styles.detailImage}
-        contentFit="cover"
-        transition={200}
-        placeholder={blurhash}
-        cachePolicy="memory-disk"
       />
       {!!imageAuthor && <Text style={styles.imageAuthor}>Photo by: {imageAuthor}</Text>}
       <Text style={styles.detailTitle}>{title}</Text>

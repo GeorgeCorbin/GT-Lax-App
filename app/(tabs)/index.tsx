@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, FlatList, RefreshControl, ActivityIndicator } from 'react-native';
+import { View, Text, FlatList, RefreshControl, ActivityIndicator, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
-import styles from '../../constants/styles/news';
+import styles, { NEWS_CARD_HORIZONTAL_INSET } from '../../constants/styles/news';
 import { Link } from 'expo-router';
+import { ArticleCardImage } from '@/components/ArticleImage';
+import { CARD_ASPECT_RATIO } from '@/utils/imageCrop';
 import { useAppData } from '@/context/AppDataProvider';
 import Colors from '@/constants/Colors';
 import localFeatureFlags from '@/local_feature_flags';
@@ -18,12 +20,14 @@ interface Article {
   contentAuthor?: string;
 }
 
-const blurhash =
-  '|rF?hV%2WCj[ayj[a|j[az_NaeWBj@ayfRayfQfQM{M|azj[azf6fQfQfQIpWXofj[ayj[j[fQayWCoeoeaya}j[ayfQa{oLj?j[WVj[ayayj[fQoff7azayj[ayj[j[ayofayayayj[fQj[ayayj[ayfjj[j[ayjuayj[';
-
 const NewsScreen = () => {
   const { articles, loading, fetchArticles } = useAppData();
   const [refreshing, setRefreshing] = useState(false);
+  // The card sits inside a Link (rendered as Text), so the image frame gets an explicit size
+  // instead of relying on percentage width / aspectRatio inside inline text layout.
+  const { width: windowWidth } = useWindowDimensions();
+  const cardImageWidth = Math.max(windowWidth - NEWS_CARD_HORIZONTAL_INSET, 0);
+  const cardImageSize = { width: cardImageWidth, height: cardImageWidth / CARD_ASPECT_RATIO };
 
   const onRefresh = useCallback(async () => {
     console.log('onRefresh called');
@@ -96,13 +100,10 @@ const NewsScreen = () => {
         }}
         style={styles.card}
       >
-        <Image
-          source={{ uri: item.imageUrl }}
-          style={styles.image}
-          contentFit="cover"
-          transition={200}
-          placeholder={blurhash}
-          cachePolicy="memory-disk"
+        <ArticleCardImage
+          uri={item.imageUrl}
+          style={[styles.image, cardImageSize]}
+          frameRatio={CARD_ASPECT_RATIO}
           onLoad={() => {
             if (localFeatureFlags.disable_article_logs.enabled) {
               console.log('Image loaded successfully:', item.id);
