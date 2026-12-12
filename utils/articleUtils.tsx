@@ -234,7 +234,7 @@ const mapApiArticle = (a: ApiArticle): Article => {
 
 // Articles from the mobile API; the API already returns them newest first
 const fetchArticlesFromApi = async (removeAutoArticles: RemoveAutoArticle[]): Promise<Article[]> => {
-  const { data } = await apiGet<ApiArticle[]>('/articles', { limit: 50 });
+  const { data } = await apiGet<ApiArticle[]>('/articles', { limit: 50, excludeType: 'commitment' });
   return data
     .filter(a => a.type !== 'commitment' && !a.tags?.includes('commitment'))
     .map(mapApiArticle)

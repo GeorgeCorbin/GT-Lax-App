@@ -32,6 +32,7 @@ export type ApiGame = {
   eventType: string;
   context: string | null;
   isConference: boolean | null;
+  isRegion?: boolean | null;
   opponent: { conference: string | null; division: string | null; region: string | null } | null;
   venue: ApiVenue | null;
   coverageText: string | null;
@@ -64,6 +65,7 @@ export type Game = {
   isHome: boolean;
   isNeutral: boolean;
   isConference: boolean | null;
+  isRegion: boolean | null;
   opponentInfo: { conference: string | null; division: string | null; region: string | null } | null;
   venue: ApiVenue | null;
   coverageText: string | null;
@@ -105,6 +107,7 @@ export const mapApiGame = (g: ApiGame): Game => {
     isHome: !!g.isHome,
     isNeutral: !!g.isNeutral,
     isConference: g.isConference ?? null,
+    isRegion: g.isRegion ?? null,
     opponentInfo: g.opponent ?? null,
     venue: g.venue ? { ...g.venue, imageUrl: resolveAssetUrl(g.venue.imageUrl) } : null,
     coverageText: g.coverageText || null,

@@ -423,15 +423,10 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
       }
     };
 
+    // Rankings are paused: nothing maintains them on the server, so none are fetched or shown.
     const fetchRankings = async () => {
-      try {
-        const { data } = await apiGet<Ranking[]>('/rankings');
-        setRankings(Array.isArray(data) ? data : []);
-      } catch (error) {
-        console.error('Error fetching rankings:', error);
-      } finally {
-        setLoadingRankings(false);
-      }
+      setRankings([]);
+      setLoadingRankings(false);
     };
 
     const fetchAllData = async () => {

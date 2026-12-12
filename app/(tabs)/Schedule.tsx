@@ -89,11 +89,15 @@ const Schedule = () => {
         { wins: 0, losses: 0 }
       );
       
-      const divisionTeams = ['Georgia', 'Alabama', 'South Carolina', 'Vanderbilt'];
+      // Region games are flagged by the API; older API versions don't send the flag, so fall back to the team list
+      const regionTeams = ['Georgia', 'Alabama', 'South Carolina'];
+      const isRegionGame = (game: Game) =>
+        game.eventType === 'regular' &&
+        (game.isRegion ?? (regionTeams.includes(game.awayTeam) || regionTeams.includes(game.homeTeam)));
 
       const divisionRecord = completed.reduce(
         (acc: { wins: number; losses: number }, game: Game) => {
-          if (divisionTeams.includes(game.awayTeam) || divisionTeams.includes(game.homeTeam)) {
+          if (isRegionGame(game)) {
             if (game.result === 'W') acc.wins++;
             else acc.losses++;
           }
