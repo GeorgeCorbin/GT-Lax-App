@@ -13,8 +13,6 @@ import { AppDataProvider } from '@/context/AppDataProvider';
 
 export {} from 'expo-router';
 
-import UpdatePopup from '../components/UpdatePopup'; // Adjust path as needed
-
 // export const unstable_settings = {
   // Ensure that reloading on `/modal` keeps a back button present.
   // initialRouteName: '(tabs)',
@@ -32,21 +30,11 @@ export default function RootLayout() {
   });
 
   const [initialRoute, setInitialRoute] = useState<string | null>(null);
-  const [showUpdatePopup, setShowUpdatePopup] = useState(false);
-  const [popupReady, setPopupReady] = useState(false);
 
   useEffect(() => {
     const initializeApp = async () => {
       try {
         const hasCompletedNotificationSetup = await AsyncStorage.getItem('hasCompletedNotificationSetup');
-        const lastVersion = await AsyncStorage.getItem('lastVersion');
-        const currentVersion = require('../package.json').version;
-
-        // Check for app version updates
-        if (lastVersion !== currentVersion) {
-          await AsyncStorage.setItem('lastVersion', currentVersion);
-          setShowUpdatePopup(false); // Flag the popup to show later
-        }
 
         // Set initial route
         setInitialRoute(hasCompletedNotificationSetup ? '(tabs)' : 'RequestNotificationScreen');
@@ -64,14 +52,10 @@ export default function RootLayout() {
       // Wait for layout to render before hiding splash screen
       const timer = setTimeout(() => {
         SplashScreen.hideAsync();
-        if (showUpdatePopup && initialRoute === '(tabs)') {
-          // Delay popup to allow layout to render
-          setTimeout(() => setPopupReady(true), 500);
-        }
       }, 300); // Small delay to ensure smooth transition
       return () => clearTimeout(timer);
     }
-  }, [loaded, initialRoute, showUpdatePopup]);
+  }, [loaded, initialRoute]);
 
   if (!loaded || initialRoute === null) {
     return null; // Wait for fonts and initial route determination
@@ -79,8 +63,6 @@ export default function RootLayout() {
 
   return (
     <AppDataProvider>
-      {/* Render UpdatePopup only when ready */}
-      {/* {popupReady && <UpdatePopup />} */}
       <RootLayoutNav initialRoute={initialRoute} />
     </AppDataProvider>
   );
