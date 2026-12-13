@@ -16,11 +16,6 @@ const getEnvVariable = (name: string): string => {
   return envVar as string;
 };
 
-// API key for notification endpoints
-export const getNotificationApiKey = (): string => {
-  return getEnvVariable('api_key');
-};
-
 // Base URL (host root, no /api/v1) and key for the gtlacrosse.com mobile API
 export const getMobileApiUrl = (): string => {
   return getEnvVariable('mobile_api_url').replace(/\/+$/, '');
@@ -31,7 +26,6 @@ export const getMobileApiKey = (): string => {
 };
 
 export default {
-  getNotificationApiKey,
   getMobileApiUrl,
   getMobileApiKey,
 };

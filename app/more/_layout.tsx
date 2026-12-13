@@ -13,7 +13,6 @@ export default function MoreLayout() {
             <Stack.Screen name="index" options={{ title: 'More' }} />
             <Stack.Screen name="StudentBoard" options={{ title: 'Student Board' }} />
             <Stack.Screen name="CoachingStaff" options={{ title: 'Coaching Staff' }} />
-            <Stack.Screen name="admin" options={{ headerShown: false }} />
           </Stack>
         </View>
       </>

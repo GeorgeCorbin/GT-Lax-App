@@ -9,7 +9,6 @@ import {
   saveArticlesToFile, 
   loadArticlesFromFile, 
   mergeArticles,
-  fetchRemoveAutoArticles,
   debugArticleDates,
   normalizeArticleDates,
   diagnoseAndFixDateIssues,
@@ -22,6 +21,7 @@ import Constants from 'expo-constants';
 import UpdateRequired from '@/components/UpdateRequired';
 import { displayExpoTokenInTerminal } from '@/utils/devTokenDisplay';
 import { apiGet } from '@/utils/apiClient';
+import { refreshAboutPages } from '@/utils/aboutContent';
 import {
   ApiGame,
   ApiPlayer,
@@ -157,10 +157,6 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
 
   const fetchArticles = useCallback(async (forceRefresh = false) => {
     try {
-      // Pre-fetch the removal list to ensure it's available for filtering
-      const removeAutoArticles = await fetchRemoveAutoArticles();
-      console.log(`Fetched ${removeAutoArticles.length} articles to auto-remove in fetchArticles`);
-      
       // Run diagnostics and fix any date issues
       console.log('Running article date diagnostics...');
       const hadDateIssues = await diagnoseAndFixDateIssues();
@@ -173,9 +169,9 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
       
       if (forceRefresh) {
         // Fetch fresh data from RSS feed
-        const newArticles = await fetchLatestArticles(removeAutoArticles);
+        const feed = await fetchLatestArticles();
         const existingArticles = await loadArticlesFromFile();
-        const mergeResult = mergeArticles(existingArticles, newArticles, removeAutoArticles);
+        const mergeResult = mergeArticles(existingArticles, feed.articles, feed.hiddenSlugs);
         
         if (localFeatureFlags.disable_article_logs.enabled) {
           // Debug date sorting before saving
@@ -199,8 +195,8 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
           setArticles(localArticles);
           
           // Fetch new articles in the background
-          const newArticles = await fetchLatestArticles(removeAutoArticles);
-          const mergeResult = mergeArticles(localArticles, newArticles, removeAutoArticles);
+          const feed = await fetchLatestArticles();
+          const mergeResult = mergeArticles(localArticles, feed.articles, feed.hiddenSlugs);
           
           if (localFeatureFlags.disable_article_logs.enabled) {
             // Debug date sorting after merge
@@ -213,7 +209,7 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
           setArticles(mergeResult.mergedArticles);
         } else {
           // If no local data, fetch from RSS
-          const newArticles = await fetchLatestArticles(removeAutoArticles);
+          const { articles: newArticles } = await fetchLatestArticles();
           
           if (localFeatureFlags.disable_article_logs.enabled) {
             // Debug date sorting for new articles
@@ -241,14 +237,15 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
       const combinedRoster = await Promise.all(
         basePlayers.map(async (player) => ({
           ...player,
-          imageUrl: await getLocalImageUri(player.imageUrl).catch(() => player.imageUrl),
+          // Players without a photo keep an empty imageUrl and show the bundled filler image
+          imageUrl: player.imageUrl ? await getLocalImageUri(player.imageUrl).catch(() => player.imageUrl) : '',
         }))
       );
 
       setRoster(combinedRoster);
 
       // Prefetch all images in the background
-      const imagePromises = combinedRoster.map((player) => Image.prefetch(player.imageUrl));
+      const imagePromises = combinedRoster.filter((player) => player.imageUrl).map((player) => Image.prefetch(player.imageUrl));
       Promise.all(imagePromises);
 
     } catch (error) {
@@ -277,11 +274,6 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
         await fetchRoster();
         
         // --- Fetch Articles
-        // const articlesResp = await fetch('https://gt-lax-app.web.app/articles.json');
-        // const articlesData = await articlesResp.json();
-        // setArticles(articlesData.reverse());
-
-        // --- Fetch Articles
         // await fetchArticles();
 
         // --- Fetch Rankings
@@ -298,6 +290,8 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
     };
 
     fetchAllData(); 
+    // Save the More tab's about pages on the device, so they open offline even on first visit
+    refreshAboutPages().catch(() => {});
 
     // Register and handle notifications
     checkNotificationPermissions();

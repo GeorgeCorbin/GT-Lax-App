@@ -94,7 +94,7 @@ const PlayerBio = ({ selectedPlayer }: { selectedPlayer: Player | null }) => {
     <View style={styles.container}>
       <View style={styles.imageContainer}>
         {isDefaultImage ? (
-          <DefaultHeadshot uri={selectedPlayer.imageUrl} logoWidth={180} />
+          <DefaultHeadshot logoWidth={180} />
         ) : (
           <CroppedHeadshot uri={selectedPlayer.imageUrl} crop={headshotCrop.profile} />
         )}
