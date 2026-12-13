@@ -1,7 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import axios from 'axios';
 import * as FileSystem from 'expo-file-system/legacy';
-import { AppState, Image, Platform, StyleSheet, View } from 'react-native';
+import { AppState, Image, StyleSheet, View } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useRouter } from "expo-router";
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -18,6 +17,7 @@ import {
 } from '@/utils/articleUtils';
 import localFeatureFlags from '@/local_feature_flags';
 import { getAppConfig, isVersionBelow, AppConfig, AppLinks, DEFAULT_LINKS, EvaluatedFeatureFlags } from '@/utils/featureFlagService';
+import { DEFAULT_HEADSHOT_CROP, type HeadshotCrop } from '@/utils/headshotCrop';
 import Constants from 'expo-constants';
 import UpdateRequired from '@/components/UpdateRequired';
 import { displayExpoTokenInTerminal } from '@/utils/devTokenDisplay';
@@ -56,28 +56,6 @@ type GameInfo = {
   coverageLink?: string;
 };
 
-type ImageConfig = {
-  playerProfile: {
-    default: { top: string; left: string };
-    player: { top: string; left: string };
-  };
-  rosterGrid: {
-    default: { scale: number; translateX: number; translateY: number };
-    player: { scale: number; translateX: number; translateY: number };
-  };
-};
-
-const DEFAULT_IMAGE_CONFIG: ImageConfig = {
-  playerProfile: {
-    default: { top: '50%', left: '50%' },
-    player: { top: '20%', left: '50%' }
-  },
-  rosterGrid: {
-    default: { scale: 1.3, translateX: 0, translateY: 0 },
-    player: { scale: 1.3, translateX: -8, translateY: 10 }
-  }
-};
-
 type AppDataContextType = {
   schedule: Game[];
   roster: Player[];
@@ -88,7 +66,8 @@ type AppDataContextType = {
   fetchRoster?: () => Promise<void>;
   rankings: Ranking[];
   loadingRankings: boolean;
-  imageConfig: ImageConfig | null;
+  /** How player headshots are cropped, set in Admin > Mobile App > Headshot Crop on the website. */
+  headshotCrop: HeadshotCrop;
   featureFlags: EvaluatedFeatureFlags;
   loadingFeatureFlags: boolean;
   refreshFeatureFlags: () => Promise<void>;
@@ -105,7 +84,7 @@ const AppDataContext = createContext<AppDataContextType>({
   fetchRoster: async () => {},
   rankings: [],
   loadingRankings: true,
-  imageConfig: null,
+  headshotCrop: DEFAULT_HEADSHOT_CROP,
   featureFlags: {},
   loadingFeatureFlags: true,
   refreshFeatureFlags: async () => {},
@@ -136,7 +115,7 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
   const [loading, setLoading] = useState(true);
   const [rankings, setRankings] = useState<Ranking[]>([]);
   const [loadingRankings, setLoadingRankings] = useState(true);
-  const [imageConfig, setImageConfig] = useState<ImageConfig | null>(DEFAULT_IMAGE_CONFIG);
+  const [headshotCrop, setHeadshotCrop] = useState<HeadshotCrop>(DEFAULT_HEADSHOT_CROP);
   const [featureFlags, setFeatureFlags] = useState<EvaluatedFeatureFlags>({});
   const [minimumVersion, setMinimumVersion] = useState<string | null>(null);
   const [links, setLinks] = useState<AppLinks>(DEFAULT_LINKS);
@@ -144,26 +123,11 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
 
   const router = useRouter();
 
-  const fetchImageConfig = useCallback(async () => {
-    if (Platform.OS === 'web') {
-      setImageConfig(DEFAULT_IMAGE_CONFIG);
-      return;
-    }
-
-    try {
-      const response = await axios.get('https://gt-lax-app.web.app/image-config.json');
-      setImageConfig(response.data);
-    } catch (error) {
-      console.error('Error fetching image config:', error);
-      // Set default config if fetch fails
-      setImageConfig(DEFAULT_IMAGE_CONFIG);
-    }
-  }, []);
-
   const applyConfig = useCallback((config: AppConfig) => {
     setFeatureFlags(config.flags);
     setMinimumVersion(config.minimumVersion);
     setLinks(config.links);
+    setHeadshotCrop(config.headshotCrop);
   }, []);
 
   const refreshFeatureFlags = useCallback(async () => {
@@ -334,7 +298,6 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
     };
 
     fetchAllData(); 
-    fetchImageConfig();
 
     // Register and handle notifications
     checkNotificationPermissions();
@@ -390,7 +353,7 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
       fetchRoster,
       rankings,
       loadingRankings,
-      imageConfig,
+      headshotCrop,
       featureFlags,
       loadingFeatureFlags,
       refreshFeatureFlags,

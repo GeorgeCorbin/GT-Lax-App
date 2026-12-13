@@ -7,6 +7,7 @@ import { Link } from 'expo-router';
 import SwitchSelector from 'react-native-switch-selector';
 import { useAppData } from '@/context/AppDataProvider';
 import DefaultHeadshot, { isDefaultHeadshot } from '@/components/DefaultHeadshot';
+import CroppedHeadshot from '@/components/CroppedHeadshot';
 
 type CareerStats = {
   headers: string[];
@@ -31,7 +32,7 @@ type Player = {
 };
 
 const RosterScreen = () => {
-  const { roster, loading, imageConfig } = useAppData();
+  const { roster, loading, headshotCrop } = useAppData();
   const [isListView, setIsListView] = useState(false);
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc' | 'default'>('default');
   const [sortColumn, setSortColumn] = useState<'number' | 'playerName' | 'position' | 'year'>('number');
@@ -226,9 +227,6 @@ const RosterScreen = () => {
               renderItem={({ item: player }) => {
                 const playerSlug = player.slug ?? player.playerName.toLowerCase().replace(/\s+/g, '-');
                 const isDefaultImage = isDefaultHeadshot(player.imageUrl);
-                const transform = imageConfig
-                  ? imageConfig.rosterGrid.player
-                  : { scale: 1.3, translateX: 0, translateY: 5 };
                 
                 return (
                 <Link
@@ -240,19 +238,7 @@ const RosterScreen = () => {
                       {isDefaultImage ? (
                         <DefaultHeadshot uri={player.imageUrl} logoWidth={72} />
                       ) : (
-                      <Image 
-                        source={{ uri: player.imageUrl }} 
-                        style={[
-                          styles.playerImage,
-                          {
-                            transform: [
-                              { scale: transform.scale },
-                              { translateX: transform.translateX },
-                              { translateY: transform.translateY }
-                            ]
-                          }
-                        ]} 
-                      />
+                        <CroppedHeadshot uri={player.imageUrl} crop={headshotCrop.grid} />
                       )}
                     </View>
                     {/* <Image source={{ uri: player.imageUrl }} style={styles.playerImage} /> */}
