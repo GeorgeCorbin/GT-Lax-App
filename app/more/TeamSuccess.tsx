@@ -3,24 +3,10 @@ import Markdown from 'react-native-markdown-display';
 import Colors from '@/constants/Colors';
 import MarkdownFitImage from '@/components/MarkdownFitImage';
 import AnimatedHeaderLayout from '@/components/AnimatedHeaderLayout';
-import { fetchAboutMarkdown } from '@/utils/aboutContent';
-import { useEffect, useState } from 'react';
+import { useAboutMarkdown } from '@/components/useAboutMarkdown';
 
 const TeamSuccess: React.FC = () => {
-  const [markdownData, setMarkdownData] = useState<string>('');
-  
-  useEffect(() => {
-    const fetchMarkdownData = async () => {
-      try {
-        setMarkdownData(await fetchAboutMarkdown('team-success', 'https://gt-lax-app.web.app/about/TeamSuccessText.md'));
-      } catch (error) {
-        console.error('Error fetching Team Success data:', error);
-      }
-    };
-    fetchMarkdownData();
-  }, []);
-  
-  const markdownContent = markdownData;
+  const markdownContent = useAboutMarkdown('team-success');
 
   return (
     <AnimatedHeaderLayout headerText="Team Success" backgroundColor={Colors.background}>

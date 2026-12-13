@@ -1,15 +1,8 @@
-import axios from 'axios';
 import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import localFeatureFlags from '@/local_feature_flags';
-import { apiGet, resolveAssetUrl } from '@/utils/apiClient';
+import { apiGet, resolveAssetUrl, type ApiResponse } from '@/utils/apiClient';
 import { ApiArticle, decodeEntities, formatArticleDate, htmlToMarkdown } from '@/utils/apiMappers';
-
-// Define a type for remove auto articles
-type RemoveAutoArticle = {
-  title: string;
-  date: string;
-};
 
 export type Article = {
   id: number;
@@ -132,96 +125,6 @@ const generateArticleId = (title: string, date: string): number => {
   return Math.abs(hash);
 };
 
-// Function to fetch articles to auto-remove from Firebase
-export const fetchRemoveAutoArticles = async (): Promise<RemoveAutoArticle[]> => {
-  if (Platform.OS === 'web') {
-    return [];
-  }
-
-  try {
-    console.log('Fetching auto-remove article list from Firebase...');
-    const response = await axios.get('https://gt-lax-app.web.app/remove_auto_article.json');
-    
-    if (response.data && Array.isArray(response.data)) {
-      // Validate that each item has the required fields
-      const validArticles = response.data.filter(item => {
-        if (!item.title || !item.date) {
-          console.error('Invalid remove-auto article format, missing title or date:', JSON.stringify(item));
-          return false;
-        }
-        return true;
-      });
-      
-      console.log(`Fetched ${validArticles.length} valid articles to auto-remove:`);
-      validArticles.forEach(article => {
-        console.log(`- Title: "${article.title}", Date: "${article.date}"`);
-      });
-      
-      return validArticles;
-    } else {
-      console.error('Invalid response format for auto-remove articles:', typeof response.data);
-      return [];
-    }
-  } catch (error) {
-    console.error('Error fetching auto-remove articles:', error);
-    return [];
-  }
-};
-
-// Helper function to check if an article should be auto-removed
-const shouldAutoRemoveArticle = (article: Article, removeList: RemoveAutoArticle[]): boolean => {
-  if (!removeList || removeList.length === 0) {
-    return false;
-  }
-  
-  // Normalize article date for comparison (remove any extra spaces or commas)
-  const normalizedArticleDate = article.date.replace(/\s+/g, ' ').trim();
-  const normalizedArticleTitle = article.title.trim();
-  
-  return removeList.some(removeItem => {
-    // Check title first - must be an exact match (after trimming)
-    const titleMatch = normalizedArticleTitle === removeItem.title.trim();
-    
-    if (!titleMatch) {
-      return false;
-    }
-    
-    // Then try several date matching strategies
-    
-    // 1. Direct string match
-    if (normalizedArticleDate === removeItem.date.trim()) {
-      console.log(`Found exact date match for "${article.title}": ${article.date}`);
-      return true;
-    }
-    
-    // 2. Normalized format match (convert both to timestamps and compare)
-    try {
-      const articleTimestamp = getDateTimestamp(article.date);
-      const removeItemTimestamp = getDateTimestamp(removeItem.date);
-      
-      // If both timestamps are valid, compare them
-      if (articleTimestamp > 0 && removeItemTimestamp > 0) {
-        // Create Date objects to compare just the date portion (ignoring time)
-        const articleDate = new Date(articleTimestamp);
-        const removeDate = new Date(removeItemTimestamp);
-        
-        // Set time components to 0 for proper date comparison
-        articleDate.setHours(0, 0, 0, 0);
-        removeDate.setHours(0, 0, 0, 0);
-        
-        if (articleDate.getTime() === removeDate.getTime()) {
-          console.log(`Found date timestamp match for "${article.title}": ${article.date} ≈ ${removeItem.date}`);
-          return true;
-        }
-      }
-    } catch (e) {
-      console.error(`Error comparing dates for auto-removal of "${article.title}":`, e);
-    }
-    
-    return false;
-  });
-};
-
 /**
  * Identity of an article across fetches. Website articles are matched by slug, so a change of
  * canonical URL never makes a cached article look new. Entries cached by app versions that read
@@ -249,29 +152,37 @@ const mapApiArticle = (a: ApiArticle): Article => {
   };
 };
 
+/**
+ * The article feed from the website. `hiddenSlugs` lists articles hidden from the app on the
+ * website (Admin > Mobile App > Hidden Articles); the feed already leaves them out, and the
+ * list is used to drop them from the copy saved on the device too.
+ */
+export type ArticleFeed = { articles: Article[]; hiddenSlugs: string[] };
+
+type ArticlesResponse = ApiResponse<ApiArticle[]> & { hiddenSlugs?: unknown };
+
 // Articles from the mobile API; the API already returns them newest first
-const fetchArticlesFromApi = async (removeAutoArticles: RemoveAutoArticle[]): Promise<Article[]> => {
-  const { data } = await apiGet<ApiArticle[]>('/articles', { limit: 50, excludeType: 'commitment' });
-  return data
-    .filter(a => a.type !== 'commitment' && !a.tags?.includes('commitment'))
+const fetchArticlesFromApi = async (): Promise<ArticleFeed> => {
+  const { data, hiddenSlugs } = (await apiGet<ApiArticle[]>('/articles', { limit: 50, excludeType: 'commitment' })) as ArticlesResponse;
+  const hidden = Array.isArray(hiddenSlugs) ? hiddenSlugs.filter((s): s is string => typeof s === 'string') : [];
+  const hiddenSet = new Set(hidden);
+  const articles = data
+    .filter(a => a.type !== 'commitment' && !a.tags?.includes('commitment') && !hiddenSet.has(a.slug))
     .map(mapApiArticle)
     .filter(article => !isCommitmentOrTransferArticle(article.title))
-    .filter(article => !shouldAutoRemoveArticle(article, removeAutoArticles))
     .sort((a, b) => getDateTimestamp(b.date) - getDateTimestamp(a.date));
+  return { articles, hiddenSlugs: hidden };
 };
 
-export const fetchLatestArticles = async (removeAutoArticles: RemoveAutoArticle[] = []): Promise<Article[]> => {
+/** The latest feed, or an empty one when the website can't be reached (the saved copy is then kept as is). */
+export const fetchLatestArticles = async (): Promise<ArticleFeed> => {
   try {
-    // If no remove list was provided, fetch it
-    if (removeAutoArticles.length === 0) {
-      removeAutoArticles = await fetchRemoveAutoArticles();
-    }
-    const articles = await fetchArticlesFromApi(removeAutoArticles);
-    console.log('Articles fetched from mobile API:', articles.length);
-    return articles;
+    const feed = await fetchArticlesFromApi();
+    console.log('Articles fetched from mobile API:', feed.articles.length);
+    return feed;
   } catch (error) {
     console.error('Error fetching articles:', error);
-    return [];
+    return { articles: [], hiddenSlugs: [] };
   }
 };
 
@@ -316,41 +227,28 @@ export interface MergeArticlesResult {
   newArticlesFound: Article[];
 }
 
-export const mergeArticles = (existingArticles: Article[], newArticles: Article[], removeAutoArticles: RemoveAutoArticle[] = []): MergeArticlesResult => {
-  console.log(`Using auto-remove list with ${removeAutoArticles.length} articles in mergeArticles`);
-  if (removeAutoArticles.length > 0) {
-    console.log('Articles to remove:', JSON.stringify(removeAutoArticles));
-  }
-  
+export const mergeArticles = (existingArticles: Article[], newArticles: Article[], hiddenSlugs: string[] = []): MergeArticlesResult => {
+  const hidden = new Set(hiddenSlugs);
+  const isHidden = (article: Article) => !!article.slug && hidden.has(article.slug);
+
   // Filter out articles older than 2 years from existing articles
   const filteredExistingArticles = existingArticles
     .filter(isWebsiteArticle)
     .filter(article => !isArticleTooOld(article.date))
     .filter(article => !isCommitmentOrTransferArticle(article.title))
-    .filter(article => {
-      const shouldRemove = shouldAutoRemoveArticle(article, removeAutoArticles);
-      if (shouldRemove) {
-        console.log(`Removing article from existing: "${article.title}" (${article.date})`);
-      }
-      return !shouldRemove;
-    });
-  
+    // Hidden from the app on the website
+    .filter(article => !isHidden(article));
+
   // Detect new articles before any filtering
-  const newArticlesFound = detectNewArticles(filteredExistingArticles, newArticles, removeAutoArticles);
-  
+  const newArticlesFound = detectNewArticles(filteredExistingArticles, newArticles.filter(article => !isHidden(article)));
+
   // Create a map of existing articles by slug for quick lookup
   const existingMap = new Map(filteredExistingArticles.map(article => [articleKey(article), article]));
   
   // Merge new articles with existing ones
   const mergedArticles = newArticles
     .filter(article => !isCommitmentOrTransferArticle(article.title))
-    .filter(article => {
-      const shouldRemove = shouldAutoRemoveArticle(article, removeAutoArticles);
-      if (shouldRemove) {
-        console.log(`Removing article from new: "${article.title}" (${article.date})`);
-      }
-      return !shouldRemove;
-    })
+    .filter(article => !isHidden(article))
     .map(newArticle => {
       const existingArticle = existingMap.get(articleKey(newArticle));
       
@@ -764,14 +662,14 @@ export const getRandomNotificationTitle = (): string => {
  * 
  * This function applies the same filtering logic as mergeArticles to ensure that
  * only "notification-worthy" articles are detected as new. This prevents notifications
- * for commitment articles, transfer announcements, and articles in the auto-remove list.
+ * for commitment articles and transfer announcements. Articles hidden on the website are
+ * filtered out before this is called.
  * 
  * @param existingArticles - Previously stored articles (should already be filtered)
  * @param newArticles - Fresh articles from RSS feed (unfiltered)
- * @param removeAutoArticles - List of articles to automatically remove/skip
  * @returns Array of newly detected articles that should trigger notifications
  */
-export const detectNewArticles = (existingArticles: Article[], newArticles: Article[], removeAutoArticles: RemoveAutoArticle[] = []): Article[] => {
+export const detectNewArticles = (existingArticles: Article[], newArticles: Article[]): Article[] => {
   if (!existingArticles || existingArticles.length === 0) {
     // If no existing articles, don't consider any as "new" to avoid spam on first install
     return [];
@@ -787,21 +685,14 @@ export const detectNewArticles = (existingArticles: Article[], newArticles: Arti
   // Filter new articles to exclude commitment/transfer articles and other types that should be skipped
   // This ensures we only detect "worthy" articles as new, not ones we would filter out anyway
   const filteredNewArticles = newArticles
-    .filter(article => !isCommitmentOrTransferArticle(article.title))
-    .filter(article => {
-      const shouldRemove = shouldAutoRemoveArticle(article, removeAutoArticles);
-      if (shouldRemove) {
-        console.log(`Filtering out auto-remove article during detection: "${article.title}" (${article.date})`);
-      }
-      return !shouldRemove;
-    });
-  
+    .filter(article => !isCommitmentOrTransferArticle(article.title));
+
   // Find articles in filteredNewArticles that don't exist in existingArticles
   const newlyFoundArticles = filteredNewArticles.filter(newArticle => {
     return !existingMap.has(articleKey(newArticle));
   });
   
-  console.log(`Detected ${newlyFoundArticles.length} new articles (after filtering out commitments/transfers/auto-remove)`);
+  console.log(`Detected ${newlyFoundArticles.length} new articles (after filtering out commitments/transfers)`);
   newlyFoundArticles.forEach(article => {
     console.log(`New article: "${article.title}" (${article.date})`);
   });

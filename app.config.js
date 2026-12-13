@@ -67,7 +67,6 @@ export default {
     router: {
       origin: false
     },
-    api_key: process.env.API_KEY || '',
     mobile_api_url: process.env.MOBILE_API_URL || '',
     mobile_api_key: process.env.MOBILE_API_KEY || '',
     eas: {

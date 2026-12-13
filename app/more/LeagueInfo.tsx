@@ -2,25 +2,11 @@ import Colors from '@/constants/Colors';
 import { View } from 'react-native';
 import Markdown from 'react-native-markdown-display';
 import AnimatedHeaderLayout from '@/components/AnimatedHeaderLayout';
-import { useEffect, useState } from 'react';
-import { fetchAboutMarkdown } from '@/utils/aboutContent';
+import { useAboutMarkdown } from '@/components/useAboutMarkdown';
 
 
 const LeagueInfo = () => {
-  const [markdownData, setMarkdownData] = useState<string>('');
-  
-  useEffect(() => {
-    const fetchMarkdownData = async () => {
-      try {
-        setMarkdownData(await fetchAboutMarkdown('league-info', 'https://gt-lax-app.web.app/about/LeagueInfoText.md'));
-      } catch (error) {
-        console.error('Error fetching Team Success data:', error);
-      }
-    };
-    fetchMarkdownData();
-  }, []);
-  
-  const markdownContent = markdownData;
+  const markdownContent = useAboutMarkdown('league-info');
 
   return (
     <AnimatedHeaderLayout headerText="About MCLA & SELC" backgroundColor={Colors.background}>

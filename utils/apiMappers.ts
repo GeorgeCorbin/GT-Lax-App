@@ -1,6 +1,5 @@
 import { resolveAssetUrl } from '@/utils/apiClient';
 
-export const DEFAULT_HEADSHOT_URL = 'https://gt-lax-app.web.app/players/images/headshot_default.png';
 
 // ---------- Schedule ----------
 
@@ -167,7 +166,8 @@ export const mapApiPlayer = (p: ApiPlayer): Player => ({
   position: p.positionCode || p.position || '',
   number: p.number as number,
   year: p.year ?? '',
-  imageUrl: resolveAssetUrl(p.headshotUrl) || DEFAULT_HEADSHOT_URL,
+  // Empty when the player has no photo; the app shows its bundled filler image (components/DefaultHeadshot)
+  imageUrl: resolveAssetUrl(p.headshotUrl) || '',
   height: str(p.height),
   weight: str(p.weight),
   hometown: p.hometown ?? null,

@@ -51,7 +51,7 @@ const RosterScreen = () => {
       setGroupedRoster(groupedRoster);
 
       // Prefetch images in the background without blocking the grid
-      roster.forEach((player) => Image.prefetch(player.imageUrl).catch(() => {}));
+      roster.forEach((player) => player.imageUrl && Image.prefetch(player.imageUrl).catch(() => {}));
     }
   }, [roster, loading]);
 
@@ -236,7 +236,7 @@ const RosterScreen = () => {
                   <View style={styles.playerContainer}>
                     <View style={{ overflow: 'hidden', borderRadius: 50, marginBottom: 5, width: 100, height: 100 }}>
                       {isDefaultImage ? (
-                        <DefaultHeadshot uri={player.imageUrl} logoWidth={72} />
+                        <DefaultHeadshot logoWidth={72} />
                       ) : (
                         <CroppedHeadshot uri={player.imageUrl} crop={headshotCrop.grid} />
                       )}

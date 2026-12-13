@@ -3,8 +3,7 @@ import Markdown from 'react-native-markdown-display';
 import Colors from '@/constants/Colors';
 import MarkdownFitImage from '@/components/MarkdownFitImage';
 import AnimatedHeaderLayout from '@/components/AnimatedHeaderLayout';
-import { useEffect, useState } from 'react';
-import { fetchAboutMarkdown } from '@/utils/aboutContent';
+import { useAboutMarkdown } from '@/components/useAboutMarkdown';
 
 interface TeamHistoryData {
   name: string;
@@ -13,20 +12,7 @@ interface TeamHistoryData {
 
 
 const TeamHistory: React.FC = () => {
-  const [markdownData, setMarkdownData] = useState<string>('');
-  
-  useEffect(() => {
-    const fetchMarkdownData = async () => {
-      try {
-        setMarkdownData(await fetchAboutMarkdown('team-history', 'https://gt-lax-app.web.app/about/TeamHistoryText.md'));
-      } catch (error) {
-        console.error('Error fetching Team Success data:', error);
-      }
-    };
-    fetchMarkdownData();
-  }, []);
-  
-  const markdownContent = markdownData;
+  const markdownContent = useAboutMarkdown('team-history');
   
   return (
     <AnimatedHeaderLayout headerText="Georgia Tech Lacrosse" backgroundColor={Colors.background}>

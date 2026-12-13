@@ -43,12 +43,9 @@ interface FramedImageProps extends ArticleImageProps {
 
 // Articles without a cover (or whose image fails to load) show the GT logo instead
 const FALLBACK_LOGO = require('../assets/images/GeorgiaTechIcon.png');
-// Cover URL older app versions stored for articles without one; it no longer exists
-const isMissingCover = (uri: string) => !uri || uri.includes('gt-lax-app.web.app/assets/default-article.jpg');
-
 function FramedImage({ uri, style, onError, fit, handleLoad }: FramedImageProps) {
   const [failedUri, setFailedUri] = useState<string | null>(null);
-  if (isMissingCover(uri) || failedUri === uri) {
+  if (!uri || failedUri === uri) {
     return (
       <View style={[styles.frame, styles.backdrop, styles.fallbackFrame, style]}>
         <Image source={FALLBACK_LOGO} style={styles.fallbackLogo} contentFit="contain" />
