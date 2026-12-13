@@ -1,4 +1,5 @@
 import { apiGet } from '@/utils/apiClient';
+import { DEFAULT_HEADSHOT_CROP, parseHeadshotCrop, type HeadshotCrop } from '@/utils/headshotCrop';
 import * as Notifications from 'expo-notifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
@@ -73,12 +74,12 @@ export const getExpoToken = async (): Promise<string | null> => {
 
 // App settings come from the website (Admin > Mobile App), served by GET /api/v1/config.
 // Flags are global: every install gets the same values.
-type ApiConfig = { flags: Record<string, boolean>; minimumVersion: string | null; links?: Record<string, string> };
+type ApiConfig = { flags: Record<string, boolean>; minimumVersion: string | null; links?: Record<string, string>; headshotCrop?: unknown };
 
 /** More tab links, by key. An empty string hides the row. */
 export type AppLinks = Record<string, string>;
 
-export type AppConfig = { flags: EvaluatedFeatureFlags; minimumVersion: string | null; links: AppLinks };
+export type AppConfig = { flags: EvaluatedFeatureFlags; minimumVersion: string | null; links: AppLinks; headshotCrop: HeadshotCrop };
 
 // Shown until the website has been reached once (matches the website's defaults)
 export const DEFAULT_LINKS: AppLinks = {
@@ -106,7 +107,9 @@ const DEFAULT_FLAGS: Record<string, boolean> = {
 const toEvaluated = (flags: Record<string, boolean>): EvaluatedFeatureFlags =>
   Object.fromEntries(Object.entries(flags).map(([key, enabled]) => [key, { enabled: !!enabled, description: '', last_updated: '' }]));
 
-export const DEFAULT_APP_CONFIG: AppConfig = { flags: toEvaluated(DEFAULT_FLAGS), minimumVersion: null, links: DEFAULT_LINKS };
+export const DEFAULT_APP_CONFIG: AppConfig = {
+  flags: toEvaluated(DEFAULT_FLAGS), minimumVersion: null, links: DEFAULT_LINKS, headshotCrop: DEFAULT_HEADSHOT_CROP,
+};
 
 export const getAppConfig = async (forceRefresh: boolean = false): Promise<AppConfig> => {
   if (!forceRefresh && cachedConfig && Date.now() - cachedConfig.timestamp < CACHE_DURATION) {
@@ -118,6 +121,7 @@ export const getAppConfig = async (forceRefresh: boolean = false): Promise<AppCo
     const raw = await AsyncStorage.getItem(FEATURE_FLAGS_CACHE_KEY);
     stored = raw ? JSON.parse(raw) : null;
     if (stored && !stored.config?.links) stored = null; // cache written by an older app version
+    if (stored) stored.config.headshotCrop = parseHeadshotCrop(stored.config.headshotCrop); // added in 1.2.0
   } catch (error) {
     console.error('Error reading cached app config:', error);
   }
@@ -132,6 +136,7 @@ export const getAppConfig = async (forceRefresh: boolean = false): Promise<AppCo
       flags: toEvaluated({ ...DEFAULT_FLAGS, ...(data?.flags ?? {}) }),
       minimumVersion: data?.minimumVersion || null,
       links: { ...DEFAULT_LINKS, ...(data?.links ?? {}) },
+      headshotCrop: parseHeadshotCrop(data?.headshotCrop),
     };
     cachedConfig = { config, timestamp: Date.now() };
     await AsyncStorage.setItem(FEATURE_FLAGS_CACHE_KEY, JSON.stringify(cachedConfig)).catch(() => {});

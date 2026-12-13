@@ -1,9 +1,9 @@
 import React from 'react';
 import { Text, View, ScrollView, StyleSheet } from 'react-native';
-import { Image } from 'expo-image';
 import Colors from '@/constants/Colors';
 import { useAppData } from '@/context/AppDataProvider';
 import DefaultHeadshot, { isDefaultHeadshot } from '@/components/DefaultHeadshot';
+import CroppedHeadshot from '@/components/CroppedHeadshot';
 
 type CareerStats = {
   headers: string[];
@@ -27,7 +27,7 @@ type Player = {
 };
 
 const PlayerBio = ({ selectedPlayer }: { selectedPlayer: Player | null }) => {
-  const { imageConfig } = useAppData();
+  const { headshotCrop } = useAppData();
   
   if (!selectedPlayer) {
     return (
@@ -38,7 +38,6 @@ const PlayerBio = ({ selectedPlayer }: { selectedPlayer: Player | null }) => {
   }
 
   const isDefaultImage = isDefaultHeadshot(selectedPlayer.imageUrl);
-  const contentPosition = imageConfig ? imageConfig.playerProfile.player : { top: '20%', left: '50%' };
 
   const getFullPosition = (pos: string) => {
     if (pos === 'D' || pos === 'LSM') return 'Defense';
@@ -97,12 +96,7 @@ const PlayerBio = ({ selectedPlayer }: { selectedPlayer: Player | null }) => {
         {isDefaultImage ? (
           <DefaultHeadshot uri={selectedPlayer.imageUrl} logoWidth={180} />
         ) : (
-          <Image
-            source={{ uri: selectedPlayer.imageUrl }}
-            style={styles.playerImage}
-            contentFit="cover"
-            contentPosition={contentPosition}
-          />
+          <CroppedHeadshot uri={selectedPlayer.imageUrl} crop={headshotCrop.profile} />
         )}
       </View>
       
