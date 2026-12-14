@@ -8,6 +8,7 @@ import { apiGet } from '@/utils/apiClient';
 import { useAppData } from '@/context/AppDataProvider';
 import { ApiArticle, htmlToMarkdown } from '@/utils/apiMappers';
 import { ArticleDetailImage } from '@/components/ArticleImage';
+import { trackExternalLink } from '@/utils/analytics';
 
 interface Article {
   id: number;
@@ -68,6 +69,7 @@ const handleLinkPress = (url: string) => {
   
   // For external links, open in browser
   console.log('Opening external link in browser:', url);
+  trackExternalLink(url, 'website');
   Linking.canOpenURL(url).then(supported => {
     if (supported) {
       Linking.openURL(url);

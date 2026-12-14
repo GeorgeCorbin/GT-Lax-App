@@ -50,6 +50,10 @@
    - Update screenshots if UI has changed
    - Update app description if needed
    - Verify app privacy information is current
+   - For analytics-enabled builds, declare product analytics (app interactions,
+     device/platform/OS version, app version and a random install identifier)
+     in the App Store privacy details. The app does not collect names, emails,
+     precise locations or advertising identifiers for analytics.
 
 2. **Submit for Review**
    - Select the new build

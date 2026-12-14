@@ -6,6 +6,7 @@ import Constants from 'expo-constants';
 import Icon from 'react-native-vector-icons/Ionicons';
 import { Link } from 'expo-router';
 import { useAppData } from '@/context/AppDataProvider';
+import { trackExternalLink } from '@/utils/analytics';
 
 const version = Constants.expoConfig?.version ?? 'Unknown';
 
@@ -27,16 +28,20 @@ const MoreScreen = () => {
   // Hidden only when the website turns it off; shown while settings are still loading
   const showStudentOfficers = featureFlags.student_officers?.enabled !== false;
 
+  const openLink = (key: string, email: boolean) => {
+    const url = email ? `mailto:${links[key]}` : links[key];
+    trackExternalLink(url, email ? 'email' : key === 'website' ? 'website' : 'social');
+    Linking.openURL(url).catch(() =>
+      Alert.alert('Could not open link', email ? `Email us at ${links[key]}` : links[key])
+    );
+  };
+
   const linkRow = ({ key, label }: { key: string; label: string }, email = false) =>
     links[key] ? (
       <TouchableOpacity
         key={key}
         style={styles.row}
-        onPress={() =>
-          Linking.openURL(email ? `mailto:${links[key]}` : links[key]).catch(() =>
-            Alert.alert('Could not open link', email ? `Email us at ${links[key]}` : links[key])
-          )
-        }>
+        onPress={() => openLink(key, email)}>
         <Text style={styles.rowText}>{label}</Text>
         <Icon name="chevron-forward" style={styles.arrowIcon} />
       </TouchableOpacity>
