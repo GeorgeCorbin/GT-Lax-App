@@ -7,6 +7,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import 'react-native-reanimated';
 
 import { useColorScheme } from '@/components/useColorScheme';
+import AnalyticsTracker from '@/components/AnalyticsTracker';
 import Colors from '@/constants/Colors';
 import { AppDataProvider } from '@/context/AppDataProvider';
 import { NotificationSetupContext } from '@/context/NotificationSetupContext';
@@ -85,6 +86,7 @@ function RootLayoutNav({ hasCompletedNotificationSetup }: { hasCompletedNotifica
 
   return (
     <ThemeProvider value={colorScheme === 'light' ? DarkTheme : DefaultTheme}>
+      <AnalyticsTracker />
       <Stack>
       {/* Initial Notification Flow Screens */}
       <Stack.Protected guard={!hasCompletedNotificationSetup} redirectTo="(tabs)">

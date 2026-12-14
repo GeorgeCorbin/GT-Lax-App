@@ -1,6 +1,7 @@
-import axios from 'axios';
+import axios, { type AxiosResponse } from 'axios';
 import { Platform } from 'react-native';
 import { getMobileApiKey, getMobileApiUrl } from '@/utils/config';
+import { trackApiError } from '@/utils/analytics';
 
 export type ApiResponse<T> = {
   success: boolean;
@@ -29,12 +30,19 @@ export const apiGet = async <T>(
   if (!CONFIGURED_BASE_URL || !API_KEY) {
     throw new Error('Mobile API is not configured (MOBILE_API_URL / MOBILE_API_KEY)');
   }
-  const response = await axios.get<ApiResponse<T>>(`${BASE_URL}/api/v1${path}`, {
-    params,
-    headers: { 'x-api-key': API_KEY },
-    timeout: 15000,
-  });
+  let response: AxiosResponse<ApiResponse<T>>;
+  try {
+    response = await axios.get<ApiResponse<T>>(`${BASE_URL}/api/v1${path}`, {
+      params,
+      headers: { 'x-api-key': API_KEY },
+      timeout: 15000,
+    });
+  } catch (error) {
+    trackApiError(`/api/v1${path}`, axios.isAxiosError(error) ? error.response?.status : undefined);
+    throw error;
+  }
   if (!response.data?.success) {
+    trackApiError(`/api/v1${path}`, response.status);
     throw new Error(response.data?.error || `API request failed: ${path}`);
   }
   return response.data;

@@ -7,6 +7,7 @@ import { Game } from '@/utils/apiMappers';
 import { useLocalSearchParams } from 'expo-router';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useAppData } from '@/context/AppDataProvider';
+import { trackExternalLink } from '@/utils/analytics';
 
 const NWS_API_URL = 'https://api.weather.gov';
 
@@ -233,7 +234,10 @@ const GameCard = () => {
             {coverageLink.trim() !== "" ? (
               <Text
                 style={{ color: Colors.textSecondary, textDecorationLine: 'underline' }}
-                onPress={() => Linking.openURL(coverageLink)}
+                onPress={() => {
+                  trackExternalLink(coverageLink, 'coverage');
+                  Linking.openURL(coverageLink);
+                }}
               >
                 {coverageText}
               </Text>

@@ -14,6 +14,21 @@ Georgia Tech Lacrosse Team Mobile Application built with React Native and Expo.
 - **Shop**: Team merchandise store
 - **Push Notifications**: Automatic notifications for new articles and manual notifications
 - **Admin Panel**: Administrative controls for team management
+- **Privacy-conscious product analytics**: Usage reporting for the website's ROOT-only Mobile App analytics dashboard
+
+## Privacy-conscious product analytics
+
+Release builds batch privacy-minimised analytics events to the team website (`POST /api/v1/analytics`). The reports show app-version adoption, active installs, screens, content, links, refreshes, app foreground time, notification opens and mobile API errors.
+
+The analytics client:
+
+- uses a random, pseudonymous install ID stored locally, not an account, advertising, hardware-device or push identifier
+- does not send names, email addresses, precise locations, article titles or full URLs
+- stores only stable screen names, public slugs/ids and link host names
+- queues events offline, sends at most 50 per batch, and drops malformed or oversized batches rather than affecting app use
+- is disabled in development builds so local testing does not pollute production reports
+
+Analytics require the website's `MOBILE_API_KEY` and should ship in a new native build containing `expo-device`; an OTA-only JavaScript update would not report device model or type on already-installed native binaries.
 
 ## New Article Notification System
 

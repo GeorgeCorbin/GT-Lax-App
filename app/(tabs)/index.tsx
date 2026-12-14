@@ -8,6 +8,7 @@ import { CARD_ASPECT_RATIO } from '@/utils/imageCrop';
 import { useAppData } from '@/context/AppDataProvider';
 import Colors from '@/constants/Colors';
 import localFeatureFlags from '@/local_feature_flags';
+import { trackRefresh } from '@/utils/analytics';
 
 interface Article {
   id: number;
@@ -31,6 +32,7 @@ const NewsScreen = () => {
 
   const onRefresh = useCallback(async () => {
     console.log('onRefresh called');
+    trackRefresh('news');
     setRefreshing(true);
     try {
       await Promise.all([

@@ -22,6 +22,7 @@ import UpdateRequired from '@/components/UpdateRequired';
 import { displayExpoTokenInTerminal } from '@/utils/devTokenDisplay';
 import { apiGet } from '@/utils/apiClient';
 import { refreshAboutPages } from '@/utils/aboutContent';
+import { trackNotificationOpen } from '@/utils/analytics';
 import {
   ApiGame,
   ApiPlayer,
@@ -315,8 +316,15 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
       // }
       console.log('Notification received:', notification);
     });
+    const responseSubscription = Notifications.addNotificationResponseReceivedListener((response) => {
+      const type = response.notification.request.content.data?.type;
+      trackNotificationOpen(typeof type === 'string' ? type : 'other');
+    });
 
-    return () => subscription.remove();
+    return () => {
+      subscription.remove();
+      responseSubscription.remove();
+    };
   }, [router]);
 
   useEffect(() => {
