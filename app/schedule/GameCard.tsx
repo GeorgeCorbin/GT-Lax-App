@@ -1,58 +1,93 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Linking, ScrollView, Alert } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { View, Text, StyleSheet, Linking, ScrollView, Alert, ActivityIndicator } from 'react-native';
 import { Image } from 'expo-image';
 import Colors from '@/constants/Colors';
-import { getTeamLogoSource, getRankingForTeamOnDate } from '@/utils/gameUtils';
-import { Game } from '@/utils/apiMappers';
+import { getTeamLogoSource, getRankingForTeamOnDate, loadTeamLogos } from '@/utils/gameUtils';
+import { ApiGame, Game, mapApiGame } from '@/utils/apiMappers';
 import { useLocalSearchParams } from 'expo-router';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useAppData } from '@/context/AppDataProvider';
 import { trackExternalLink } from '@/utils/analytics';
+import { apiGet } from '@/utils/apiClient';
 
 const NWS_API_URL = 'https://api.weather.gov';
+const assetsLink = require.context('../../assets/images/Opponent_Logos', false, /\.(png|jpe?g|svg)$/);
+const bundledTeamLogos = loadTeamLogos(assetsLink);
+
+const parseJsonParam = <T,>(raw: string | undefined): T | null => {
+  if (!raw) return null;
+  try { return JSON.parse(raw) as T; } catch { return null; }
+};
 
 const GameCard = () => {
-  const params = useLocalSearchParams<{ game?: string; teamLogos?: string }>();
+  const params = useLocalSearchParams<{ game?: string; teamLogos?: string; gameId?: string }>();
+  const routeGame = useMemo(() => parseJsonParam<Game>(params.game), [params.game]);
+  const teamLogos = useMemo(
+    () => parseJsonParam<Record<string, any>>(params.teamLogos) ?? bundledTeamLogos,
+    [params.teamLogos]
+  );
+  const routeGameId = params.gameId || routeGame?.id || '';
+  const { schedule, rankings, loadingRankings, featureFlags, loadingFeatureFlags } = useAppData();
+  const cachedGame = useMemo(
+    () => (routeGameId ? schedule.find((item) => item.id === routeGameId) : undefined),
+    [schedule, routeGameId]
+  );
+  const [fetchedGame, setFetchedGame] = useState<Game | null>(null);
+  const [gameLoadError, setGameLoadError] = useState(false);
+  const [loadingGame, setLoadingGame] = useState(false);
 
-  if (!params.game || !params.teamLogos) {
-    return (
-      <View style={styles.errorContainer}>
-        <Text style={styles.errorText}>Error: No game or logo data available</Text>
-      </View>
-    );
-  }
-  const game: Game = JSON.parse(params.game);
-  const teamLogos = JSON.parse(params.teamLogos);
-  
-  const { pubDate, awayTeam, homeTeam } = game;
+  // Normal schedule navigation still passes the serialized game. Notification deep links pass
+  // only gameId, so load the canonical object from the website in that case.
+  useEffect(() => {
+    if (!routeGameId || routeGame || cachedGame || fetchedGame) return;
+    let cancelled = false;
+    setLoadingGame(true);
+    setGameLoadError(false);
+    apiGet<ApiGame>(`/games/${encodeURIComponent(routeGameId)}`)
+      .then(({ data }) => {
+        if (!cancelled) setFetchedGame(mapApiGame(data));
+      })
+      .catch((error) => {
+        console.warn('Could not load game for notification deep link:', error);
+        if (!cancelled) setGameLoadError(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingGame(false);
+      });
+    return () => { cancelled = true; };
+  }, [routeGameId, routeGame, cachedGame, fetchedGame]);
+
+  const game = routeGame ?? cachedGame ?? fetchedGame;
+  const pubDate = game?.pubDate ?? '';
+  const awayTeam = game?.awayTeam ?? '';
+  const homeTeam = game?.homeTeam ?? '';
   
   // Display names should not show the conference tag
   const awayDisplayName = awayTeam.startsWith('TBD_') ? 'TBD' : awayTeam;
   const homeDisplayName = homeTeam.startsWith('TBD_') ? 'TBD' : homeTeam;
 
-  const isSELCPlayoff = game.eventType === 'SELC';
-  const isMCLAPlayoff = game.eventType === 'MCLA';
+  const isSELCPlayoff = game?.eventType === 'SELC';
+  const isMCLAPlayoff = game?.eventType === 'MCLA';
 
   // The opponent's conference/division comes from the API
   const GEORGIA_TECH = { conference: 'SELC', region: 'North' };
   const capitalize = (s?: string | null) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : undefined);
   const conferenceFor = (team: string) => {
     if (team === 'Georgia Tech') return GEORGIA_TECH;
-    const opp = game.opponentInfo;
+    const opp = game?.opponentInfo;
     return { conference: opp?.conference?.toUpperCase(), region: capitalize(opp?.division ?? opp?.region) };
   };
   const { conference: homeTeamConference, region: homeTeamRegion } = conferenceFor(homeTeam);
   const { conference: awayTeamConference, region: awayTeamRegion } = conferenceFor(awayTeam);
 
-  const fieldImage = game.venue?.imageUrl;
-  const field = game.venue?.name;
-  const gameLocation = [game.venue?.city, game.venue?.state].filter(Boolean).join(', ');
-  const latitude = game.venue?.latitude;
-  const longitude = game.venue?.longitude;
-  const coverageText = game.coverageText ?? '';
-  const coverageLink = game.coverageLink ?? '';
+  const fieldImage = game?.venue?.imageUrl;
+  const field = game?.venue?.name;
+  const gameLocation = [game?.venue?.city, game?.venue?.state].filter(Boolean).join(', ');
+  const latitude = game?.venue?.latitude;
+  const longitude = game?.venue?.longitude;
+  const coverageText = game?.coverageText ?? '';
+  const coverageLink = game?.coverageLink ?? '';
 
-  const { rankings, loadingRankings, featureFlags, loadingFeatureFlags } = useAppData();
   const [awayRanking, setAwayRanking] = useState<number | null>(null);
   const [homeRanking, setHomeRanking] = useState<number | null>(null);
 
@@ -84,11 +119,7 @@ const GameCard = () => {
   useEffect(() => {
     const fetchWeather = async () => {
       try {
-        // Fetch NWS metadata
-        let lat = latitude;
-        let long = longitude;
-
-        const pointsResponse = await fetch(`${NWS_API_URL}/points/${lat},${long}`);
+        const pointsResponse = await fetch(`${NWS_API_URL}/points/${latitude},${longitude}`);
         if (!pointsResponse.ok) throw new Error('Failed to fetch NWS metadata.');
         const pointsData = await pointsResponse.json();
   
@@ -146,16 +177,31 @@ const GameCard = () => {
       }
     };
 
-    if (latitude && longitude) {
+    if (game && latitude && longitude) {
       fetchWeather();
     }    
-    if (!loadingRankings) {
+    if (game && !loadingRankings) {
       const awayRank = getRankingForTeamOnDate(rankings, awayTeam, pubDate);
       const homeRank = getRankingForTeamOnDate(rankings, homeTeam, pubDate);
       setAwayRanking(awayRank);
       setHomeRanking(homeRank);
     }
-  }, [rankings, latitude, longitude, awayTeam, homeTeam, pubDate]);
+  }, [game, rankings, latitude, longitude, awayTeam, homeTeam, pubDate, loadingRankings]);
+
+  if (!game) {
+    return (
+      <View style={styles.errorContainer}>
+        {loadingGame ? (
+          <>
+            <ActivityIndicator size="large" color={Colors.loadingWheel} />
+            <Text style={styles.errorText}>Loading game information...</Text>
+          </>
+        ) : (
+          <Text style={styles.errorText}>{gameLoadError ? 'Error: Game information is unavailable' : 'Error: No game data available'}</Text>
+        )}
+      </View>
+    );
+  }
 
   if (loadingFeatureFlags) {
     return (

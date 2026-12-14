@@ -1,8 +1,6 @@
 import { apiGet } from '@/utils/apiClient';
 import { DEFAULT_HEADSHOT_CROP, parseHeadshotCrop, type HeadshotCrop } from '@/utils/headshotCrop';
-import * as Notifications from 'expo-notifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Platform } from 'react-native';
 
 export interface EvaluatedFeatureFlag {
   enabled: boolean;
@@ -14,63 +12,10 @@ export interface EvaluatedFeatureFlags {
   [key: string]: EvaluatedFeatureFlag;
 }
 
-const EXPO_TOKEN_STORAGE_KEY = '@expo_push_token';
 const FEATURE_FLAGS_CACHE_KEY = '@app_config_cache';
 const CACHE_DURATION = 5 * 60 * 1000;
 
-let cachedToken: string | null = null;
 let cachedConfig: { config: AppConfig; timestamp: number } | null = null;
-
-export const getExpoToken = async (): Promise<string | null> => {
-  if (Platform.OS === 'web') {
-    return null;
-  }
-
-  if (cachedToken) {
-    return cachedToken;
-  }
-
-  try {
-    const storedToken = await AsyncStorage.getItem(EXPO_TOKEN_STORAGE_KEY);
-    if (storedToken) {
-      cachedToken = storedToken;
-      return storedToken;
-    }
-
-    const { status: existingStatus } = await Notifications.getPermissionsAsync();
-    let finalStatus = existingStatus;
-
-    if (existingStatus !== 'granted') {
-      const { status } = await Notifications.requestPermissionsAsync();
-      finalStatus = status;
-    }
-
-    if (finalStatus !== 'granted') {
-      console.log('Push notification permissions not granted');
-      return null;
-    }
-
-    const tokenData = await Notifications.getExpoPushTokenAsync({
-      projectId: '5083a26f-f6f1-4fef-a42c-67b97e94727b',
-    });
-    
-    const token = tokenData.data;
-    await AsyncStorage.setItem(EXPO_TOKEN_STORAGE_KEY, token);
-    cachedToken = token;
-
-    if (__DEV__) {
-      console.log('\n' + '='.repeat(60));
-      console.log('🔑 EXPO PUSH TOKEN GENERATED:');
-      console.log(token);
-      console.log('='.repeat(60) + '\n');
-    }
-
-    return token;
-  } catch (error) {
-    console.error('Error getting Expo push token:', error);
-    return null;
-  }
-};
 
 // App settings come from the website (Admin > Mobile App), served by GET /api/v1/config.
 // Flags are global: every install gets the same values.

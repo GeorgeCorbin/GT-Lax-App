@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React from "react";
 import {
   View,
   Text,
@@ -10,40 +10,12 @@ import {
 import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
 import Colors from "@/constants/Colors";
-import { doc, setDoc } from "firebase/firestore";
-import { db } from "../firebase/firebaseConfig"; // Adjust the path based on your project structure
 import { useNotificationSetupActions } from "@/context/NotificationSetupContext";
-
-const saveTokenToFirestore = async (token: string) => {
-    try {
-      const docRef = doc(db, "expoTokens", token);
-      await setDoc(docRef, { token, timestamp: new Date() });
-      console.log("Token stored in Firestore.");
-    } catch (error) {
-      console.error("Error storing token in Firestore:", error);
-    }
-  };  
+import { registerPushDevice } from "@/utils/pushNotifications";
 
 const NotificationSetupScreen = () => {
   const router = useRouter();
   const { completeNotificationSetup } = useNotificationSetupActions();
-
-  useEffect(() => {
-    if (Platform.OS === "web") {
-      return;
-    }
-
-    const fetchAndSaveToken = async () => {
-      // Get the push token
-      const token = (await Notifications.getExpoPushTokenAsync()).data;
-      console.log("Expo Push Token:", token);
-
-      // Save the token to Firestore
-      await saveTokenToFirestore(token);
-    };
-
-    fetchAndSaveToken();
-  }, []);
 
   const registerForPushNotificationsAsync = async () => {
     if (Platform.OS === "web") {
@@ -64,9 +36,11 @@ const NotificationSetupScreen = () => {
       return;
     }
 
-    // Save the token to your backend
-    // Firestore saving logic
-    // await saveTokenToFirestore(token);
+    // Register the native APNs/FCM token with the website. Failure here must not trap
+    // the user in onboarding; launch registration will retry in the background.
+    registerPushDevice().catch((error) => {
+      console.warn('Push registration after permission grant failed:', error instanceof Error ? error.message : error);
+    });
 
     // Set the flag in AsyncStorage to skip the onboarding in future launches
     await completeNotificationSetup();

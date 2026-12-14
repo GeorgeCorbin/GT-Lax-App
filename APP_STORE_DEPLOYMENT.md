@@ -24,22 +24,26 @@
 
 1. Delete ios folder
 2. npx expo prebuild --platform ios
-3. 
+3.
 
 ## Uploading to App Store
 
 1. **Using Transporter**
+
    ```bash
    # Open Transporter from Applications folder
    open -a Transporter
    ```
+
    - Drag and drop the .ipa file into Transporter
    - Click "Deliver" to upload
 
 2. **Alternative Command Line Upload**
+
    ```bash
    # Using xcrun (replace PATH_TO_IPA with your .ipa file path)
-   xcrun altool --upload-app --type ios --file "PATH_TO_IPA" --username "YOUR_APPLE_ID" --password "YOUR_APP_SPECIFIC_PASSWORD"
+   xcrun altool --upload-app --type ios --file "PATH_TO_IPA" \
+     --username "YOUR_APPLE_ID" --password "YOUR_APP_SPECIFIC_PASSWORD"
    ```
 
 ## App Store Connect Setup
@@ -54,6 +58,15 @@
      device/platform/OS version, app version and a random install identifier)
      in the App Store privacy details. The app does not collect names, emails,
      precise locations or advertising identifiers for analytics.
+   - Push-notification builds additionally send the team website a native push
+     token, an iOS identifier-for-vendor, coarse device facts (model, OS version,
+     memory/storage/battery, screen size, language, time zone) and the device's
+     IP address as seen by the server. Declare these under device/other IDs and
+     diagnostics tied to app functionality, not tracking: they power
+     notification delivery and troubleshooting only, are visible solely to the
+     team's ROOT admin, and are never shared with third parties or used for
+     advertising. The notification system prompts the user for permission in
+     onboarding, and every category can be turned off in More > Notifications.
 
 2. **Submit for Review**
    - Select the new build
@@ -68,6 +81,7 @@
    - Be ready to respond to any reviewer questions
 
 2. **Backup Important Files**
+
    ```bash
    # Create a tagged backup
    git tag v1.2.0  # Use your version number
@@ -95,15 +109,20 @@
 
 4. **CocoaPods Issues**
    - If you see warnings about CocoaPods CDN:
+
      ```bash
      pod install --verbose --no-repo-update
      ```
+
    - If CocoaPods is out of date:
+
      ```bash
      sudo gem update cocoapods
      pod repo update
      ```
+
    - For M1/M2 Mac issues:
+
      ```bash
      arch -x86_64 pod install
      ```
@@ -119,14 +138,14 @@
 
 - [App Store Review Guidelines](https://developer.apple.com/app-store/review/guidelines/)
 - [EAS Build Documentation](https://docs.expo.dev/build/introduction/)
-- [Transporter User Guide](https://apps.apple.com/us/app/transporter/id1450874784) 
+- [Transporter User Guide](https://apps.apple.com/us/app/transporter/id1450874784)
 
 npm uninstall expo-image
-npx expo install expo-image 
+npx expo install expo-image
 
 cd ios
 rm -rf Pods Podfile.lock
-pod install --repo-update 
+pod install --repo-update
 
 cd ..
 **eas build --platform ios --local**

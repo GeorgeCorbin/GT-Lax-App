@@ -43,6 +43,7 @@ export default {
   plugins: [
     "expo-router",
     "expo-asset",
+    "expo-localization",
     [
       "expo-notifications",
       {

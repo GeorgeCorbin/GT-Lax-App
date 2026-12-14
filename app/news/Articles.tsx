@@ -1,12 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { View, Text, ScrollView, StyleSheet, Linking, Alert, ActivityIndicator } from 'react-native';
 import Markdown from 'react-native-markdown-display';
 import Colors from '@/constants/Colors'; // Ensure this path is correct
 import { useLocalSearchParams, router } from 'expo-router';
 import styles from '../../constants/styles/news'; // Updated path for styles
-import { apiGet } from '@/utils/apiClient';
+import { apiGet, resolveAssetUrl } from '@/utils/apiClient';
 import { useAppData } from '@/context/AppDataProvider';
-import { ApiArticle, htmlToMarkdown } from '@/utils/apiMappers';
+import { ApiArticle, formatArticleDate, htmlToMarkdown } from '@/utils/apiMappers';
 import { ArticleDetailImage } from '@/components/ArticleImage';
 import { trackExternalLink } from '@/utils/analytics';
 
@@ -126,15 +126,26 @@ const markdownStyles = StyleSheet.create({
   },
 });
 
-const Articles = ({ selectedArticle }: { selectedArticle: Article }) => {
+const Articles = () => {
   const searchParams = useLocalSearchParams();
-  const title = searchParams.title || '';
-  const date = searchParams.date || '';
-  const imageUrl = searchParams.imageUrl || '';
-  const imageAuthor = searchParams.imageAuthor || '';
-  const contentUrl = searchParams.contentUrl || '';
-  const slug = searchParams.slug || '';
+  const param = (key: string): string => {
+    const value = searchParams[key];
+    return Array.isArray(value) ? String(value[0] ?? '') : String(value ?? '');
+  };
+  const slug = param('slug');
+  const contentUrlParam = param('contentUrl');
   const { articles } = useAppData();
+  const cachedArticle = useMemo(
+    () => articles.find((a) => (slug && a.slug === slug) || (contentUrlParam && a.contentUrl === contentUrlParam)),
+    [articles, slug, contentUrlParam]
+  );
+  const [meta, setMeta] = useState({
+    title: param('title') || cachedArticle?.title || '',
+    date: param('date') || cachedArticle?.date || '',
+    imageUrl: param('imageUrl') || cachedArticle?.imageUrl || '',
+    imageAuthor: param('imageAuthor') || cachedArticle?.imageAuthor || '',
+    contentUrl: contentUrlParam || cachedArticle?.contentUrl || '',
+  });
   const [markdownContent, setMarkdownContent] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [debugInfo, setDebugInfo] = useState('');
@@ -147,12 +158,12 @@ const Articles = ({ selectedArticle }: { selectedArticle: Article }) => {
   };
 
   // Show the copy saved with the article list right away (works offline and on weak signal),
-  // then fetch the latest version in the background and swap it in if it changed.
+  // then fetch the latest version in the background and swap it in if it changed. A push
+  // notification can open this screen with only `slug`, so the refresh also owns metadata.
   useEffect(() => {
-    if (typeof contentUrl !== 'string') return;
     let cancelled = false;
 
-    const cachedContent = articles.find(a => a.contentUrl === contentUrl)?.content?.trim() ?? '';
+    const cachedContent = cachedArticle?.content?.trim() ?? '';
     if (cachedContent) {
       showContent(cachedContent);
     } else {
@@ -161,10 +172,19 @@ const Articles = ({ selectedArticle }: { selectedArticle: Article }) => {
 
     const refreshContent = async () => {
       let latestContent = '';
-      if (typeof slug === 'string' && slug) {
+      if (slug) {
         try {
-          const { data } = await apiGet<ApiArticle>(`/articles/${slug}`);
+          const { data } = await apiGet<ApiArticle>(`/articles/${encodeURIComponent(slug)}`);
           latestContent = htmlToMarkdown(data.body).trim();
+          if (!cancelled) {
+            setMeta({
+              title: data.title,
+              date: formatArticleDate(data.publishedAt, data.publishedAtPrecision),
+              imageUrl: resolveAssetUrl(data.featuredImageUrl) ?? '',
+              imageAuthor: data.photoCredit ?? '',
+              contentUrl: data.canonicalUrl,
+            });
+          }
         } catch (apiError) {
           console.warn('Mobile API article failed, keeping cached content:', apiError);
         }
@@ -174,7 +194,7 @@ const Articles = ({ selectedArticle }: { selectedArticle: Article }) => {
       if (latestContent) {
         if (latestContent !== cachedContent) showContent(latestContent);
       } else if (!cachedContent) {
-        showContent(`Georgia Tech Lacrosse welcomes ${title}! More details coming soon.`);
+        showContent(meta.title ? `Georgia Tech Lacrosse welcomes ${meta.title}! More details coming soon.` : 'Article details are unavailable right now.');
       }
     };
 
@@ -184,17 +204,17 @@ const Articles = ({ selectedArticle }: { selectedArticle: Article }) => {
     };
     // Re-run only when a different article is opened; a list refresh shouldn't reset the screen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contentUrl, slug]);
+  }, [contentUrlParam, slug]);
   
   return (
     <ScrollView style={styles.container}>
       <ArticleDetailImage
-        uri={(Array.isArray(imageUrl) ? imageUrl[0] : imageUrl) ?? ''}
+        uri={meta.imageUrl}
         style={styles.detailImage}
       />
-      {!!imageAuthor && <Text style={styles.imageAuthor}>Photo by: {imageAuthor}</Text>}
-      <Text style={styles.detailTitle}>{title}</Text>
-      <Text style={styles.detailDate}>{date}</Text>
+      {!!meta.imageAuthor && <Text style={styles.imageAuthor}>Photo by: {meta.imageAuthor}</Text>}
+      <Text style={styles.detailTitle}>{meta.title}</Text>
+      <Text style={styles.detailDate}>{meta.date}</Text>
       
       {isLoading ? (
         <View style={styles.loadingContainer}>

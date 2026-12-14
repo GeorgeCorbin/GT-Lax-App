@@ -45,3 +45,5 @@ ios/
 firebase/public/players/bios/*
 firebase/public/players/images/*
 *.firebase*
+
+.kiro/
