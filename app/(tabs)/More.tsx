@@ -50,6 +50,19 @@ const MoreScreen = () => {
   return (
     <AnimatedHeaderLayout headerText="" backgroundColor={styles.container.backgroundColor}>
 
+      {/* Settings Section */}
+      <View style={styles.section}>
+        <Text style={styles.sectionHeader}>Settings</Text>
+        <View style={styles.row}>
+          <Link href="/more/Notifications" style={styles.rowText}>
+            Notifications
+          </Link>
+          <Link href="/more/Notifications" style={styles.rowArrow}>
+            <Icon name="chevron-forward" style={styles.arrowIcon} />
+          </Link>
+        </View>
+      </View>
+
       {/* About Section */}
       <View style={styles.section}>
         <Text style={styles.sectionHeader}>About</Text>

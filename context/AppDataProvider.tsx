@@ -19,9 +19,10 @@ import { getAppConfig, isVersionBelow, AppConfig, AppLinks, DEFAULT_LINKS, Evalu
 import { DEFAULT_HEADSHOT_CROP, type HeadshotCrop } from '@/utils/headshotCrop';
 import Constants from 'expo-constants';
 import UpdateRequired from '@/components/UpdateRequired';
-import { displayExpoTokenInTerminal } from '@/utils/devTokenDisplay';
 import { apiGet } from '@/utils/apiClient';
 import { refreshAboutPages } from '@/utils/aboutContent';
+import { initializePushNotifications } from '@/utils/pushNotifications';
+import { openInitialNotificationResponse, openNotificationResponse } from '@/utils/notificationDeepLinks';
 import { trackNotificationOpen } from '@/utils/analytics';
 import {
   ApiGame,
@@ -134,7 +135,6 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
   const refreshFeatureFlags = useCallback(async () => {
     setLoadingFeatureFlags(true);
     try {
-      await displayExpoTokenInTerminal();
       applyConfig(await getAppConfig(true));
     } catch (error) {
       console.error('Error fetching feature flags:', error);
@@ -294,8 +294,11 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
     // Save the More tab's about pages on the device, so they open offline even on first visit
     refreshAboutPages().catch(() => {});
 
-    // Register and handle notifications
+    // Register native push tokens and handle notification taps. Registration itself is
+    // permission-aware: existing users who already granted permission are migrated silently,
+    // while undetermined users are left alone until the onboarding screen asks.
     checkNotificationPermissions();
+    const stopPushRegistration = initializePushNotifications();
 
     Notifications.setNotificationHandler({
       handleNotification: async () => ({
@@ -307,18 +310,15 @@ export const AppDataProvider = ({ children }: { children: React.ReactNode }) => 
     });
 
     // Listen for notification interactions
-    const subscription = Notifications.addNotificationReceivedListener((notification) => {
-      // const { screen } = notification.request.content.data;
-
-      // if (screen) {
-      //   // Navigate using expo-router
-      //   router.push(screen); // Dynamically navigate to the appropriate screen
-      // }
-      console.log('Notification received:', notification);
-    });
     const responseSubscription = Notifications.addNotificationResponseReceivedListener((response) => {
       const type = response.notification.request.content.data?.type;
       trackNotificationOpen(typeof type === 'string' ? type : 'other');
+      openNotificationResponse(response, router);
+    });
+    openInitialNotificationResponse(router);
+
+    const subscription = Notifications.addNotificationReceivedListener((notification) => {
+      console.log('Notification received:', notification);
     });
 
     return () => {

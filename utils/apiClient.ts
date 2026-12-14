@@ -47,3 +47,31 @@ export const apiGet = async <T>(
   }
   return response.data;
 };
+
+export const apiSend = async <T>(
+  method: 'post' | 'patch' | 'delete',
+  path: string,
+  body?: unknown
+): Promise<ApiResponse<T>> => {
+  if (!CONFIGURED_BASE_URL || !API_KEY) {
+    throw new Error('Mobile API is not configured (MOBILE_API_URL / MOBILE_API_KEY)');
+  }
+  let response: AxiosResponse<ApiResponse<T>>;
+  try {
+    response = await axios.request<ApiResponse<T>>({
+      method,
+      url: `${BASE_URL}/api/v1${path}`,
+      data: body,
+      headers: { 'x-api-key': API_KEY },
+      timeout: 15000,
+    });
+  } catch (error) {
+    trackApiError(`/api/v1${path}`, axios.isAxiosError(error) ? error.response?.status : undefined);
+    throw error;
+  }
+  if (!response.data?.success) {
+    trackApiError(`/api/v1${path}`, response.status);
+    throw new Error(response.data?.error || `API request failed: ${path}`);
+  }
+  return response.data;
+};
